@@ -369,7 +369,7 @@ export interface SettingsPayload {
 
 export interface AppNotification {
   id: number
-  kind: 'priceAlert' | 'batchComplete' | 'catalog'
+  kind: 'priceAlert' | 'batchComplete' | 'catalog' | 'priceTrend'
   title: string
   body: string
   setNum: string | null

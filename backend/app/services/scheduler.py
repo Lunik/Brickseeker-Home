@@ -20,6 +20,7 @@ from apscheduler.triggers.interval import IntervalTrigger
 from ..config import settings
 from ..db import session_scope
 from ..security import purge_expired_sessions
+from . import trends
 from .price_updater import price_updater
 
 logger = logging.getLogger(__name__)
@@ -44,6 +45,14 @@ async def _purge_sessions() -> None:
         logger.warning("Purge des sessions échouée", exc_info=True)
 
 
+async def _weekly_trends() -> None:
+    try:
+        async with session_scope() as session:
+            await trends.notify_weekly_trends(session)
+    except Exception:  # noqa: BLE001
+        logger.warning("Tendances de prix échouées", exc_info=True)
+
+
 def start_scheduler() -> None:
     global _scheduler
     if _scheduler is not None:
@@ -64,6 +73,14 @@ def start_scheduler() -> None:
         _purge_sessions,
         CronTrigger(hour=3, minute=17),
         id="session-purge",
+        max_instances=1,
+        coalesce=True,
+    )
+    scheduler.add_job(
+        _weekly_trends,
+        # Refreshes the gift list, then compares: the lookback in `trends` must match this cadence.
+        CronTrigger(day_of_week="mon", hour=7, minute=30),
+        id="price-trends",
         max_instances=1,
         coalesce=True,
     )

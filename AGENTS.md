@@ -135,6 +135,12 @@ Elle ne pose **pas** `prices_fetched_at` : elle n'a interrogé qu'une source, et
 « tout a été essayé » ferait sortir le set de « Compléter les prix manquants » sans que lego.com ou
 Amazon aient jamais été interrogés.
 
+Exception décidée par l'utilisateur : chaque lundi, juste avant le résumé « Tendances »
+(`services/trends.py`), tous les sets de la **liste cadeaux** sont rafraîchis une fois, toutes sources,
+strictement en série, sans fenêtre CAPTCHA. La passe est sautée si un lot manuel tourne : deux boucles
+Chromium sur les mêmes sites, c'est ce qu'on évite. Elle ne touche pas au périmètre de la surveillance
+des alertes ci-dessus.
+
 Un troisième mécanisme, distinct de celui-ci et du lot manuel, existe : ouvrir la fiche d'un set ou
 d'une minifig planifie une actualisation en tâche de fond si `prices_fetched_at` a plus de 7 jours
 (`routers/sets.py`, `services/prices.is_price_stale`). Contrairement à la passe de fond ci-dessus,
