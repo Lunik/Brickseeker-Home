@@ -60,7 +60,9 @@ _captcha_required_until: dict[str, float] = {}
 _SOURCE_FAILURE_COOLDOWN_SECONDS = 15 * 60
 #: Sets whose last attempt on a retailer ended in a CAPTCHA block, so one human validation can
 #: replay all of them. In memory only: a restart forgets it, and the next refresh re-discovers it.
-_blocked_sets: dict[str, set[str]] = {}
+_blocked_sets: dict[str, dict[str, float]] = {}  # source -> {set_num: monotonic time of first block}
+#: A CAPTCHA request nobody validated within a day is dropped, so the pile never grows unbounded.
+BLOCKED_SET_MAX_AGE_SECONDS = 24 * 60 * 60
 _blocked_pages: dict[str, tuple[str, str]] = {}  # source -> (reason, url) of the latest block
 
 
@@ -111,11 +113,21 @@ def captcha_required_sources() -> list[str]:
 
 def blocked_sources() -> dict[str, list[str]]:
     """Retailers with at least one set waiting on a CAPTCHA, mapped to those sets (oldest first)."""
+    _expire_blocked_sets()
     return {
         source: sorted(set_nums)
         for source, set_nums in _blocked_sets.items()
         if set_nums and source in _blocked_pages
     }
+
+
+def _expire_blocked_sets() -> None:
+    cutoff = time.monotonic() - BLOCKED_SET_MAX_AGE_SECONDS
+    for source, set_nums in list(_blocked_sets.items()):
+        for set_num in [num for num, since in set_nums.items() if since <= cutoff]:
+            del set_nums[set_num]
+        if not set_nums:
+            del _blocked_sets[source]
 
 
 def blocked_page(source: str) -> tuple[str, str] | None:
@@ -124,9 +136,10 @@ def blocked_page(source: str) -> tuple[str, str] | None:
 
 def _track_blocked(source: str, set_num: str, status: SourceProgressStatus) -> None:
     if status == "captcha_required":
-        _blocked_sets.setdefault(source, set()).add(set_num)
+        # setdefault: the age counts from the first block, not from each retry of the same set.
+        _blocked_sets.setdefault(source, {}).setdefault(set_num, time.monotonic())
     elif status == "completed":
-        _blocked_sets.get(source, set()).discard(set_num)
+        _blocked_sets.get(source, {}).pop(set_num, None)
 
 
 def _track_block_page(source: str, error: ScrapeBlocked) -> None:

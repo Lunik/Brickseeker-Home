@@ -366,3 +366,22 @@ async def test_blocked_replay_validates_once_then_retries_every_blocked_set() ->
     assert (final["replayDone"], final["replayTotal"]) == (1 + len(replayed), 3)
     assert replayed == ["2-1", "3-1"]  # "1-1" is replayed inside the (mocked) validation
     assert final["warning"] is None or "encore requis" in final["warning"]
+
+
+def test_blocked_sets_expire_after_one_day(monkeypatch) -> None:
+    prices = interactive_prices.prices
+    prices._blocked_sets.clear()
+    prices._blocked_pages.clear()
+    prices._blocked_pages["kingJouet"] = ("captcha", "https://example.test")
+    now = [1_000_000.0]
+    monkeypatch.setattr(prices.time, "monotonic", lambda: now[0])
+
+    prices._track_blocked("kingJouet", "1-1", "captcha_required")
+    now[0] += prices.BLOCKED_SET_MAX_AGE_SECONDS - 1
+    prices._track_blocked("kingJouet", "2-1", "captcha_required")
+    assert prices.blocked_sources() == {"kingJouet": ["1-1", "2-1"]}
+
+    now[0] += 1
+    assert prices.blocked_sources() == {"kingJouet": ["2-1"]}
+    now[0] += prices.BLOCKED_SET_MAX_AGE_SECONDS
+    assert prices.blocked_sources() == {}
