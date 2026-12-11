@@ -20,7 +20,7 @@ from apscheduler.triggers.interval import IntervalTrigger
 from ..config import settings
 from ..db import session_scope
 from ..security import purge_expired_sessions
-from . import trends
+from . import catalog, trends
 from .price_updater import price_updater
 
 logger = logging.getLogger(__name__)
@@ -53,6 +53,15 @@ async def _weekly_trends() -> None:
         logger.warning("Tendances de prix échouées", exc_info=True)
 
 
+async def _daily_catalog() -> None:
+    try:
+        async with session_scope() as session:
+            count = await catalog.download_sets_catalog(session)
+        logger.info("Catalogue des sets rafraîchi : %s set(s)", count)
+    except Exception:  # noqa: BLE001
+        logger.warning("Rafraîchissement du catalogue des sets échoué", exc_info=True)
+
+
 def start_scheduler() -> None:
     global _scheduler
     if _scheduler is not None:
@@ -83,6 +92,15 @@ def start_scheduler() -> None:
         id="price-trends",
         max_instances=1,
         coalesce=True,
+    )
+    scheduler.add_job(
+        _daily_catalog,
+        # Feeds "Nouveaux sets": `first_seen_at` is only stamped when a download runs.
+        CronTrigger(hour=4, minute=7),
+        id="catalog-sets",
+        max_instances=1,
+        coalesce=True,
+        misfire_grace_time=3600,
     )
     scheduler.start()
     _scheduler = scheduler
