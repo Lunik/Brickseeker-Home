@@ -42,12 +42,14 @@ _NOT_THE_SET = re.compile(
     r"pi[eè]ces? d[ée]tach[ée]es?|vrac|en vrac|briques? seules?|lot(?:s)? de|lot|x ?[2-9]|[2-9] ?x"
     r"|[2-9] sets?|plusieurs sets?|bundle|collection compl[èe]te|s[ée]rie compl[èe]te"
     # paper, packaging, fittings
-    r"|notices?|manuels?|instructions?|mode d'emploi|bo[iî]te vide|carton|emballage|vide"
-    r"|stickers?|autocollants?|planche"
+    r"|notices?|manuels?|manual|instructions?|mode d'emploi|bo[iî]te vide|carton|emballage|vide"
+    r"|istruzioni|instrucciones|anleitung(?:en)?|bauanleitung|handbuch|bedienungsanleitung"
+    r"|stickers?|autocollants?|planche|locandina|poster|affiche|publicit[ée]|pubblicitaria"
     # a part of it, or something built around it
-    r"|minifigs?|minifigures?|figurines?|figures?|mini[- ]?fig"
+    r"|minifigs?|minifigures?|figurines?|figures?|mini[- ]?fig|figuren|figuras?|figurine"
+    r"|stand|supports?|presentoir|pr[ée]sentoir"
     r"|moc|compatible|custom|personnalis[ée]e?|type lego|style lego|ersatz"
-    r"|display|vitrine|socle|[ée]clairage|lighting|led|light kit|support"
+    r"|display|vitrine|socle|[ée]clairage|lighting|led|light kit"
     # not the real thing
     r"|copie|r[ée]plique|clone|contrefa[cç]on|bootleg|imitation|fake|faux"
     # not complete

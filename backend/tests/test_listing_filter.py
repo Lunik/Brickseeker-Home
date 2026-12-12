@@ -80,6 +80,13 @@ class TestNotTheSet:
             "Copie LEGO 75192",
             "LEGO 75192 réservé",
             "2 x LEGO 75192",
+            # Real Vinted titles: the marketplace mixes French, Italian, Spanish and German.
+            "Istruzioni Lego 75192 Millenium Falcon UCS",
+            "Manual lego Milenium Falcon 75192",
+            "Vertical Stand 100% Lego star wars 75192 Millennium Falcon",
+            "Millennium Falcon Locandina pubblicitaria Lego 75192",
+            "Lego Star Wars Ucs Millennium Falcon Mini Figuren 75192",
+            "Publicité Lego star wars Falcon millenium 75192",
         ],
     )
     def test_other_product(self, title: str) -> None:

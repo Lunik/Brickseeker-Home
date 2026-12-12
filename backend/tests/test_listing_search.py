@@ -18,3 +18,14 @@ def test_only_complete_euro_cards_become_listings() -> None:
         ("LEGO 75192 bis", 1200.5),
     ]
     assert listings_from_payload({"not": "a list"}) == []
+
+
+def test_vinted_accessible_title_is_cut_before_brand_condition_and_prices() -> None:
+    payload = [
+        {
+            "title": "Lego 75192 État Neuf, marque: LEGO, état: Neuf sans étiquette, 600.00 €, 630.70 €",
+            "price": "600,00 €",
+            "url": "https://x/1",
+        }
+    ]
+    assert [item.title for item in listings_from_payload(payload)] == ["Lego 75192 État Neuf"]

@@ -8,6 +8,7 @@ judgement lives in `listing_filter`, which is pure and tested without a browser.
 from __future__ import annotations
 
 import json
+import re
 
 from ..listing_filter import Listing, aggregate_listings
 from ..pricing import PriceQuote, PriceSource, set_digits
@@ -33,26 +34,36 @@ def _extract_js(
     title_selector: str,
     price_selector: str,
     no_result_pattern: str,
+    title_attribute: str | None = None,
 ) -> str:
     return f"""
 (() => {{
   const text = document.body ? document.body.innerText : '';
   if (/{no_result_pattern}/i.test(text)) return JSON.stringify([]);
   const cards = Array.from(document.querySelectorAll({json.dumps(card_selector)})).slice(0, {MAX_CARDS});
-  const read = (card, selector) => {{
+  const titleAttribute = {json.dumps(title_attribute)};
+  const read = (card, selector, attribute) => {{
     const element = selector ? card.querySelector(selector) : null;
-    return element ? (element.textContent || '').replace(/\\s+/g, ' ').trim() : '';
+    if (!element) return '';
+    const raw = attribute ? (element.getAttribute(attribute) || '') : (element.textContent || '');
+    return raw.replace(/\\s+/g, ' ').trim();
   }};
   return JSON.stringify(cards.map((card) => {{
     const link = card.matches('a[href]') ? card : card.querySelector('a[href]');
     return {{
-      title: read(card, {json.dumps(title_selector)}),
-      price: read(card, {json.dumps(price_selector)}),
+      title: read(card, {json.dumps(title_selector)}, titleAttribute),
+      price: read(card, {json.dumps(price_selector)}, null),
       url: link ? link.href : null,
     }};
   }}));
 }})()
 """
+
+
+#: Vinted's accessible title is the whole card read out ("Lego 75192, marque: LEGO, état: …, 600.00 €"):
+#: the brand, the condition and the prices after it are not the seller's title, and a price or a
+#: size in there could even contain the set number.
+_ACCESSIBLE_SUFFIX = re.compile(r",\s*marque\s*:.*$", re.IGNORECASE)
 
 
 def listings_from_payload(payload: object) -> list[Listing]:
@@ -74,7 +85,9 @@ def listings_from_payload(payload: object) -> list[Listing]:
         if amount is None:
             continue
         link = url if isinstance(url, str) else None
-        listings.append(Listing(title=title.strip(), amount=amount, url=link))
+        clean = _ACCESSIBLE_SUFFIX.sub("", title).strip()
+        if clean:
+            listings.append(Listing(title=clean, amount=amount, url=link))
     return listings
 
 
@@ -87,13 +100,16 @@ async def fetch_listing_quote(
     title_selector: str,
     price_selector: str,
     no_result_pattern: str,
+    title_attribute: str | None = None,
 ) -> PriceQuote | None:
     digits = set_digits(lego_set.set_num)
     try:
         raw = await load_and_extract(
             search_url,
             readiness_js=_readiness_js(card_selector, no_result_pattern),
-            extract_js=_extract_js(card_selector, title_selector, price_selector, no_result_pattern),
+            extract_js=_extract_js(
+                card_selector, title_selector, price_selector, no_result_pattern, title_attribute
+            ),
             retry_empty_extraction=True,
         )
     except ScrapeNotFound:
