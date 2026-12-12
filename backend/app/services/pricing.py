@@ -74,6 +74,30 @@ class PriceSource(StrEnum):
         }[self]
 
 
+@dataclass(frozen=True, slots=True)
+class SourceInfo:
+    """One switch in Réglages. `key` is what `_run_source` and `PriceHistoryEntry.source` use, so
+    `bricklink` stands for both BrickLink quotes (neuf and occasion): one switch, one account."""
+
+    key: str
+    label: str
+    needs_config: bool = False
+
+
+#: Every source the app can query, in display order. The switch is per source, never per condition.
+PRICE_SOURCES: tuple[SourceInfo, ...] = (
+    SourceInfo("bricklink", "BrickLink (neuf et occasion)", needs_config=True),
+    SourceInfo(LEGO_STORE_HISTORY_SOURCE, "lego.com (officiel)"),
+    SourceInfo(PriceSource.AMAZON.value, "Amazon"),
+    SourceInfo(PriceSource.CDISCOUNT.value, "Cdiscount"),
+    SourceInfo(PriceSource.CULTURA.value, "Cultura"),
+    SourceInfo(PriceSource.SMYTH_TOYS.value, "Smyths Toys"),
+    SourceInfo(PriceSource.KING_JOUET.value, "King Jouet"),
+    SourceInfo(PriceSource.LA_GRANDE_RECRE.value, "La Grande Récré"),
+    SourceInfo(PriceSource.JOUECLUB.value, "JouéClub"),
+)
+
+
 def source_display_name(raw: str) -> str:
     """Display name for a `PriceHistoryEntry.source`, covering lego.com too."""
     if raw == LEGO_STORE_HISTORY_SOURCE:

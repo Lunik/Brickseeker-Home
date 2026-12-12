@@ -255,6 +255,8 @@ export interface Preferences {
   hasSeenBatchModeIntro: boolean
   'backgroundRefresh.enabled': boolean
   'notifications.pushEnabled': boolean
+  /** Keys of the price sources switched off in Réglages. */
+  'priceSources.disabled': string[]
   [key: string]: unknown
 }
 
@@ -360,9 +362,24 @@ export interface CaptchaSessionStatus {
   expiresAt: string
 }
 
+export interface PriceSourceSetting {
+  key: string
+  label: string
+  enabled: boolean
+  needsConfig: boolean
+  /** Credentials present — not that they are accepted; see `CredentialCheck`. */
+  configured: boolean
+}
+
+export interface CredentialCheck {
+  status: 'valid' | 'invalid' | 'unconfigured' | 'unreachable'
+  message: string | null
+}
+
 export interface SettingsPayload {
   preferences: Preferences
   credentials: CredentialStatus
+  priceSources: PriceSourceSetting[]
   catalog: CatalogStatus
   priceUpdate: BatchStatus
 }

@@ -4,8 +4,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { api } from '../api/client'
 import type { BatchStatus, CatalogName, CatalogStatus } from '../api/types'
+import { BrickLinkConfigSheet, BrickLinkStatusBadge } from '../components/BrickLinkConfigSheet'
 import Icon from '../components/Icon'
 import PushToggle from '../components/PushToggle'
+import SecretField from '../components/SecretField'
 import {
   Badge,
   ConfirmDialog,
@@ -39,43 +41,6 @@ function Section({
   )
 }
 
-function SecretField({
-  label,
-  value,
-  onChange,
-  placeholder,
-}: {
-  label: string
-  value: string
-  onChange: (value: string) => void
-  placeholder?: string
-}) {
-  const [visible, setVisible] = useState(false)
-  return (
-    <label className="block space-y-1.5">
-      <span className="section-title">{label}</span>
-      <span className="flex gap-2">
-        <input
-          className="input"
-          type={visible ? 'text' : 'password'}
-          value={value}
-          placeholder={placeholder}
-          autoComplete="off"
-          onChange={(event) => onChange(event.target.value)}
-        />
-        <button
-          type="button"
-          className="btn-secondary px-3"
-          onClick={() => setVisible((current) => !current)}
-          aria-label={visible ? 'Masquer' : 'Afficher'}
-        >
-          <Icon name={visible ? 'eye-off' : 'eye'} />
-        </button>
-      </span>
-    </label>
-  )
-}
-
 export default function SettingsPage() {
   const queryClient = useQueryClient()
   const { settings, preferences, updatePreferences, isLoading, refresh } = useSettings()
@@ -84,12 +49,7 @@ export default function SettingsPage() {
   const [rebrickableUser, setRebrickableUser] = useState({ username: '', password: '' })
   const [bricksetKey, setBricksetKey] = useState('')
   const [bricksetUser, setBricksetUser] = useState({ username: '', password: '' })
-  const [bricklink, setBricklink] = useState({
-    consumerKey: '',
-    consumerSecret: '',
-    token: '',
-    tokenSecret: '',
-  })
+  const [bricklinkSheet, setBricklinkSheet] = useState(false)
   const [confirmClear, setConfirmClear] = useState(false)
   const [pendingDestructive, setPendingDestructive] = useState<
     { title: string; message: string; label: string; run: () => void } | null
@@ -205,6 +165,7 @@ export default function SettingsPage() {
   if (isLoading || !settings || !preferences) return <LoadingBlock />
 
   const credentials = settings.credentials
+  const disabledSources = (preferences['priceSources.disabled'] as string[] | undefined) ?? []
   const brandColor = preferences['appTheme.brandColor'] as BrandColor
   const appearance = preferences['appTheme.appearanceMode'] as AppearanceMode
 
@@ -449,75 +410,53 @@ export default function SettingsPage() {
         </div>
       </Section>
 
-      <Section title="Compte BrickLink">
-        <Badge tone={credentials.bricklink ? 'positive' : 'neutral'}>
-          {credentials.bricklink ? 'Identifiants configurés' : 'Non configuré'}
-        </Badge>
-        <p className="text-xs text-ink-faint">
-          Générez les 4 valeurs OAuth sur{' '}
-          <a
-            className="underline"
-            href="https://www.bricklink.com/v3/api.page"
-            target="_blank"
-            rel="noreferrer noopener"
-          >
-            bricklink.com/v3/api.page
-          </a>
-          . Sans elles, les lignes BrickLink sont simplement omises.
-        </p>
-        <SecretField
-          label="Consumer Key"
-          value={bricklink.consumerKey}
-          onChange={(value) => setBricklink({ ...bricklink, consumerKey: value })}
-        />
-        <SecretField
-          label="Consumer Secret"
-          value={bricklink.consumerSecret}
-          onChange={(value) => setBricklink({ ...bricklink, consumerSecret: value })}
-        />
-        <SecretField
-          label="Token"
-          value={bricklink.token}
-          onChange={(value) => setBricklink({ ...bricklink, token: value })}
-        />
-        <SecretField
-          label="Token Secret"
-          value={bricklink.tokenSecret}
-          onChange={(value) => setBricklink({ ...bricklink, tokenSecret: value })}
-        />
-        <div className="flex gap-2">
-          <button
-            type="button"
-            className="btn-primary flex-1"
-            disabled={!Object.values(bricklink).every(Boolean)}
-            onClick={run(async () => {
-              await api.put('/settings/credentials/bricklink', bricklink)
-              setBricklink({ consumerKey: '', consumerSecret: '', token: '', tokenSecret: '' })
-            }, 'Identifiants BrickLink enregistrés.')}
-          >
-            Enregistrer
-          </button>
-          {credentials.bricklink && (
-            <button
-              type="button"
-              className="btn-secondary"
-              onClick={() =>
-                setPendingDestructive({
-                  title: 'Supprimer les identifiants BrickLink ?',
-                  message: 'Les prix BrickLink ne seront plus récupérés tant qu\'ils ne sont pas ressaisis.',
-                  label: 'Supprimer',
-                  run: run(
-                    () => api.delete('/settings/credentials/bricklink'),
-                    'Identifiants supprimés.',
-                  ),
+      <Section
+        title="Sources de prix"
+        footer="Une source désactivée n'est plus interrogée (ni en lot, ni en arrière-plan). L'historique de ses prix est conservé ; ses prix courants disparaissent au prochain rafraîchissement du set, sauf le prix lego.com qui reste affiché."
+      >
+        {settings.priceSources.map((source) => {
+          // From the preference, not `source.enabled`: a toggle only refreshes `preferences`.
+          const enabled = !disabledSources.includes(source.key)
+          return (
+          <div key={source.key} className="flex items-center gap-3">
+            <span className={`min-w-0 flex-1 ${enabled ? '' : 'opacity-50'}`}>
+              <span className="block truncate text-[17px] text-ink">{source.label}</span>
+              {source.needsConfig && <BrickLinkStatusBadge configured={source.configured} />}
+            </span>
+            {source.needsConfig && (
+              <button
+                type="button"
+                className="btn-ghost px-2"
+                aria-label={`Configurer ${source.label}`}
+                onClick={() => setBricklinkSheet(true)}
+              >
+                <Icon name="settings" />
+              </button>
+            )}
+            <Toggle
+              checked={enabled}
+              label={source.label}
+              onChange={(checked) =>
+                void updatePreferences({
+                  'priceSources.disabled': checked
+                    ? disabledSources.filter((key) => key !== source.key)
+                    : [...disabledSources, source.key],
                 })
               }
-            >
-              Supprimer
-            </button>
-          )}
-        </div>
+            />
+          </div>
+          )
+        })}
       </Section>
+
+      <BrickLinkConfigSheet
+        open={bricklinkSheet}
+        configured={credentials.bricklink}
+        onClose={() => setBricklinkSheet(false)}
+        onChanged={async () => {
+          await refresh()
+        }}
+      />
 
       <Section
         title="Catalogue hors-ligne"

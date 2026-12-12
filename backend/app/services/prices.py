@@ -19,8 +19,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..config import settings
 from ..db import session_scope
-from . import alerts, bricklink, collection_repo
-from .pricing import PriceQuote, PriceSource, is_minifig, is_set_variant
+from . import alerts, app_settings, bricklink, collection_repo
+from .pricing import (
+    LEGO_STORE_HISTORY_SOURCE,
+    PriceQuote,
+    PriceSource,
+    is_minifig,
+    is_set_variant,
+)
 from .rebrickable import LegoSet
 from .scraping import (
     amazon,
@@ -258,7 +264,11 @@ async def fetch_prices(
     `bricklink_only` is the background-pass mode — there is no browser to drive from a scheduler
     tick, and BrickLink is a plain signed API call.
     """
+    disabled = await app_settings.disabled_price_sources(session)
+
     async def bricklink_quotes() -> list[PriceQuote]:
+        if "bricklink" in disabled:
+            return []
         found = await _run_source(
             "bricklink",
             lambda: bricklink.fetch_prices(session, lego_set),
@@ -284,6 +294,7 @@ async def fetch_prices(
     tasks.extend(
         asyncio.create_task(scraped(source, fetch, browser_backed))
         for source, fetch, browser_backed in _retail_fetchers()
+        if source not in disabled
     )
     try:
         results = await asyncio.gather(*tasks)
@@ -309,6 +320,8 @@ async def fetch_store_price(session: AsyncSession, set_num: str) -> StorePrice |
     plus a Cloudflare challenge), and several callers want the marketplace quotes without paying
     for it.
     """
+    if LEGO_STORE_HISTORY_SOURCE in await app_settings.disabled_price_sources(session):
+        return None
     price = await _run_source(
         "legoStore",
         lambda: _read_store_price(set_num),
@@ -378,6 +391,7 @@ async def _refresh_set_prices(
 ) -> dict[str, object]:
     set_num = lego_set.set_num
     skipped_sources: set[str] = set()
+    disabled = await app_settings.disabled_price_sources(session)
 
     def report_progress(source: str, status: SourceProgressStatus) -> None:
         if status in ("skipped", "captcha_required"):
@@ -426,9 +440,9 @@ async def _refresh_set_prices(
         )
         return _SourceOutput(store_price=found)
 
-    tasks: list[asyncio.Task] = [
-        asyncio.create_task(quote_output("bricklink", isolated_bricklink))
-    ]
+    tasks: list[asyncio.Task] = []
+    if "bricklink" not in disabled:
+        tasks.append(asyncio.create_task(quote_output("bricklink", isolated_bricklink)))
     if not is_minifig(set_num) and settings.scraping_enabled:
         # A retailer can only answer with the variant's whole series. Asking costs browser pages for
         # a quote that would be discarded, and leaving them out lets `reconcile` purge the old ones.
@@ -442,8 +456,9 @@ async def _refresh_set_prices(
                     )
                 )
                 for source, fetch, browser_backed in _retail_fetchers()
+                if source not in disabled
             )
-        if include_store:
+        if include_store and LEGO_STORE_HISTORY_SOURCE not in disabled:
             tasks.append(asyncio.create_task(store_output()))
 
     quotes: list[PriceQuote] = []
@@ -508,6 +523,8 @@ async def refresh_retail_source(
     )
     if selected is None:
         raise ValueError(f"Source retail inconnue : {source}")
+    if source in await app_settings.disabled_price_sources(session):
+        raise ValueError(f"Source retail désactivée : {source}")
     fetch, browser_backed = selected
     set_num = lego_set.set_num
 

@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
+from app.deps import ApiError
 from app.models import CachedSet, CatalogMinifig, CatalogSet, CatalogTheme, Credential
 from app.services import collection_repo
 from app.services.pricing import ListCondition
@@ -151,6 +152,45 @@ class TestSettings:
         assert response.status_code == 200
         preferences = (await client.get("/api/settings")).json()["preferences"]
         assert preferences["appTheme.brandColor"] == "blue"
+
+    async def test_price_sources_are_listed_and_switchable(self, client) -> None:  # noqa: ANN001
+        sources = {item["key"]: item for item in (await client.get("/api/settings")).json()["priceSources"]}
+        assert sources["amazon"]["enabled"] is True
+        assert sources["bricklink"]["needsConfig"] is True
+        assert sources["bricklink"]["configured"] is False
+        assert sources["amazon"]["needsConfig"] is False
+
+        await client.patch("/api/settings/preferences", json={"priceSources.disabled": ["amazon"]})
+
+        sources = {item["key"]: item for item in (await client.get("/api/settings")).json()["priceSources"]}
+        assert sources["amazon"]["enabled"] is False
+        assert sources["cdiscount"]["enabled"] is True
+
+    @pytest.mark.parametrize(
+        ("outcome", "expected"),
+        [
+            (None, "valid"),
+            (ApiError("API Key invalide", 401), "invalid"),
+            (ApiError("Connexion impossible. Vérifiez votre réseau.", 503), "unreachable"),
+        ],
+    )
+    async def test_bricklink_credentials_are_checked_with_a_real_call(
+        self, client, outcome, expected
+    ) -> None:  # noqa: ANN001
+        await client.put(
+            "/api/settings/credentials/bricklink",
+            json={"consumerKey": "a", "consumerSecret": "b", "token": "c", "tokenSecret": "d"},
+        )
+        with patch("app.routers.settings.BrickLinkClient") as client_class:
+            instance = client_class.return_value.__aenter__.return_value
+            instance.get = AsyncMock(side_effect=outcome) if outcome else AsyncMock(return_value={})
+            response = await client.post("/api/settings/credentials/bricklink/verify")
+
+        assert response.json()["status"] == expected
+
+    async def test_unconfigured_bricklink_is_reported_without_any_call(self, client) -> None:  # noqa: ANN001
+        response = await client.post("/api/settings/credentials/bricklink/verify")
+        assert response.json() == {"status": "unconfigured", "message": None}
 
     async def test_clear_cache_keeps_the_paid_price(self, client, session) -> None:  # noqa: ANN001
         await _scan(session, "10307-1")
