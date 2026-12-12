@@ -26,7 +26,7 @@ const NEW_SOURCES: PriceSourceKey[] = [
   'laGrandeRecre',
   'joueclub',
 ]
-const USED_SOURCES: PriceSourceKey[] = ['bricklinkUsed']
+const USED_SOURCES: PriceSourceKey[] = ['bricklinkUsed', 'leboncoin', 'vinted']
 
 export interface Deal {
   /** Negative is cheaper than lego.com. */

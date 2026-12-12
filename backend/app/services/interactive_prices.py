@@ -25,7 +25,7 @@ from ..config import settings
 from ..db import session_scope
 from ..security import get_credential, set_credential
 from . import collection_repo, prices
-from .pricing import RETAIL_SOURCES, source_display_name
+from .pricing import SCRAPED_SOURCES, source_display_name
 from .rebrickable import LegoSet
 from .scraping import browser
 from .scraping.browser import InteractiveChallengeUnavailable, ScrapeBlocked
@@ -181,7 +181,7 @@ class InteractivePriceManager:
         """Loads encrypted retailer cookies before Chromium is launched."""
         restored: list[dict] = []
         now = datetime.now(UTC).timestamp()
-        for source in RETAIL_SOURCES:
+        for source in SCRAPED_SOURCES:
             raw = await get_credential(session, self._cookie_key(source.value))
             if raw is None:
                 continue
@@ -448,7 +448,7 @@ class InteractivePriceManager:
 
     async def _run_blocked(self, operation: InteractiveOperation) -> None:
         try:
-            retail = {source.value for source in RETAIL_SOURCES}
+            retail = {source.value for source in SCRAPED_SOURCES}
             pending = {
                 source: set_nums
                 for source, set_nums in prices.blocked_sources().items()

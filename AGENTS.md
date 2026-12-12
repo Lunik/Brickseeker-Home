@@ -98,6 +98,27 @@ décision porte sur le montant jugé et tombe dès que l'offre change du simple 
 et l'accueil affichent la part de la valeur qui repose sur un prix à confirmer. Écart assumé avec
 l'app iOS, qui n'a ni ces lignes ni ces boutons.
 
+## Leboncoin et Vinted : des annonces, pas des boutiques
+
+Une recherche par numéro y ramène des dizaines d'annonces qui ne sont pas le set : pièces détachées,
+notice seule, boîte vide, MOC « compatible », lots, minifigs, « recherche … », copies. La première
+annonce lue n'est jamais le prix. `services/listing_filter.py`, pur comme `pricing.py`, ne garde que
+les annonces dont le titre porte le numéro **en mot isolé** (ni `2019 ans`, ni `1000 pièces`, ni
+`71049-5`) *et* dit LEGO ou nomme le set, écarte les mots négatifs (les mots du nom du set sont
+neutralisés d'abord), dédoublonne, élague une fois les extrêmes, et ne rend un prix qu'à partir de
+**3 annonces** : la médiane, avec `lot_count`/min/max pour montrer la dispersion. Les scrapers
+(`scraping/leboncoin.py`, `vinted.py`) se bornent à lire les cartes ; le jugement ne se fait jamais
+dans le JS.
+
+Elles sont **hors `RETAIL_SOURCES`** (`PEER_SOURCES`) : un prix demandé d'occasion ne dit pas ce que
+coûte un neuf. Elles ne nourrissent que `resolve_used_price` (BrickLink occasion d'abord, sinon la
+plus basse des deux médianes), la comparaison « prix vu » et la fiche. Elles n'entrent jamais dans
+`_reference` de `quote_assessment`, et un particulier de confiance ne remplace pas un neuf douteux.
+Alertes et passe de fond restent BrickLink seul : aucun Chromium en boucle sur ces deux sites.
+
+Les sélecteurs des deux pages n'ont **pas** été vérifiés en direct à l'écriture (pas de réseau) :
+à sonder avant de croire un prix.
+
 ## Ce qui est saisi à la main survit aux caches
 
 `clear_cache()` supprime `CachedSet`, `CachedSetList`, `CachedSetPrice`, `SoldListing`,

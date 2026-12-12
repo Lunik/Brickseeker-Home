@@ -1,0 +1,105 @@
+"""Reads every listing card off a marketplace search page; `listing_filter` decides what they mean.
+
+Unlike the shop scrapers there is no "first card that matches": a search for a set number returns
+dozens of unrelated listings, so the page is only *read* here (title, price, link per card) and the
+judgement lives in `listing_filter`, which is pure and tested without a browser.
+"""
+
+from __future__ import annotations
+
+import json
+
+from ..listing_filter import Listing, aggregate_listings
+from ..pricing import PriceQuote, PriceSource, set_digits
+from ..rebrickable import LegoSet
+from .browser import ScrapeNotFound, load_and_extract, parse_amount, parse_currency
+
+#: Cards beyond this are far down the relevance order, where the number is rarely still the topic.
+MAX_CARDS = 60
+
+
+def _readiness_js(card_selector: str, no_result_pattern: str) -> str:
+    return f"""
+(() => {{
+  const text = document.body ? document.body.innerText : '';
+  if (/{no_result_pattern}/i.test(text)) return true;
+  return document.querySelectorAll({json.dumps(card_selector)}).length > 0;
+}})()
+"""
+
+
+def _extract_js(
+    card_selector: str,
+    title_selector: str,
+    price_selector: str,
+    no_result_pattern: str,
+) -> str:
+    return f"""
+(() => {{
+  const text = document.body ? document.body.innerText : '';
+  if (/{no_result_pattern}/i.test(text)) return JSON.stringify([]);
+  const cards = Array.from(document.querySelectorAll({json.dumps(card_selector)})).slice(0, {MAX_CARDS});
+  const read = (card, selector) => {{
+    const element = selector ? card.querySelector(selector) : null;
+    return element ? (element.textContent || '').replace(/\\s+/g, ' ').trim() : '';
+  }};
+  return JSON.stringify(cards.map((card) => {{
+    const link = card.matches('a[href]') ? card : card.querySelector('a[href]');
+    return {{
+      title: read(card, {json.dumps(title_selector)}),
+      price: read(card, {json.dumps(price_selector)}),
+      url: link ? link.href : null,
+    }};
+  }}));
+}})()
+"""
+
+
+def listings_from_payload(payload: object) -> list[Listing]:
+    """Cards that carry both a title and a readable price. Anything else is dropped here, so the
+    filter only ever sees complete listings."""
+    if not isinstance(payload, list):
+        return []
+    listings: list[Listing] = []
+    for card in payload:
+        if not isinstance(card, dict):
+            continue
+        title, price, url = card.get("title"), card.get("price"), card.get("url")
+        if not isinstance(title, str) or not title.strip() or not isinstance(price, str):
+            continue
+        # A listing priced in another currency would be compared to euros: leave it out.
+        if parse_currency(price) != "EUR":
+            continue
+        amount = parse_amount(price)
+        if amount is None:
+            continue
+        link = url if isinstance(url, str) else None
+        listings.append(Listing(title=title.strip(), amount=amount, url=link))
+    return listings
+
+
+async def fetch_listing_quote(
+    *,
+    lego_set: LegoSet,
+    source: PriceSource,
+    search_url: str,
+    card_selector: str,
+    title_selector: str,
+    price_selector: str,
+    no_result_pattern: str,
+) -> PriceQuote | None:
+    digits = set_digits(lego_set.set_num)
+    try:
+        raw = await load_and_extract(
+            search_url,
+            readiness_js=_readiness_js(card_selector, no_result_pattern),
+            extract_js=_extract_js(card_selector, title_selector, price_selector, no_result_pattern),
+            retry_empty_extraction=True,
+        )
+    except ScrapeNotFound:
+        return None
+    try:
+        payload = json.loads(raw)
+    except (TypeError, json.JSONDecodeError):
+        return None
+    return aggregate_listings(listings_from_payload(payload), source, digits, lego_set.name)

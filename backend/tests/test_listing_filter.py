@@ -1,0 +1,151 @@
+"""Every title here is the kind a real search for one set number returns."""
+
+from __future__ import annotations
+
+import pytest
+
+from app.services.listing_filter import (
+    Listing,
+    aggregate_listings,
+    has_set_number,
+    is_not_the_set,
+    says_lego,
+)
+from app.services.pricing import PriceSource
+
+SOURCE = PriceSource.LEBONCOIN
+NAME = "Millennium Falcon"
+
+
+def listing(title: str, amount: float, url: str | None = None) -> Listing:
+    return Listing(title=title, amount=amount, url=url or f"https://x/{abs(hash((title, amount)))}")
+
+
+def aggregate(listings, store_price=None, name=NAME, digits="75192"):
+    return aggregate_listings(listings, SOURCE, digits, name, store_price)
+
+
+GENUINE = [
+    listing("LEGO 75192 Millennium Falcon neuf scellé", 700),
+    listing("Lego Star Wars 75192 Faucon Millenium complet", 640),
+    listing("75192 lego millennium falcon", 660),
+]
+
+
+class TestNumber:
+    @pytest.mark.parametrize(
+        "title",
+        ["LEGO 75192 Falcon", "lego-75192", "Falcon (75192)", "75192"],
+    )
+    def test_the_number_as_its_own_word(self, title: str) -> None:
+        assert has_set_number(title, "75192")
+
+    @pytest.mark.parametrize("title", ["LEGO 175192", "Réf 751920", "LEGO 1.75192"])
+    def test_longer_numbers_are_not_the_set(self, title: str) -> None:
+        assert not has_set_number(title, "75192")
+
+    def test_a_piece_count_is_not_the_set(self) -> None:
+        assert not has_set_number("Grand lot 1000 pièces", "1000")
+        assert not has_set_number("Jouet de 2019 ans", "2019")
+
+    def test_a_dash_variant_is_not_the_sealed_set(self) -> None:
+        assert not has_set_number("Minifig 71049-5", "71049")
+
+
+class TestSaysLego:
+    def test_brand_is_enough(self) -> None:
+        assert says_lego("Lego 75192", NAME)
+
+    def test_the_set_name_is_enough_without_the_brand(self) -> None:
+        assert says_lego("Millennium Falcon 75192", NAME)
+
+    def test_number_alone_is_not(self) -> None:
+        assert not says_lego("Jouet 75192 neuf", NAME)
+
+
+class TestNotTheSet:
+    @pytest.mark.parametrize(
+        "title",
+        [
+            "LEGO 75192 pièces détachées",
+            "Notice LEGO 75192 seule",
+            "LEGO 75192 boîte vide",
+            "MOC compatible LEGO 75192",
+            "Lot de 3 LEGO 75192",
+            "Recherche LEGO 75192",
+            "LEGO 75192 il manque des pièces",
+            "Minifigure LEGO 75192 Han Solo",
+            "Kit éclairage LED pour LEGO 75192",
+            "Vitrine LEGO 75192",
+            "Copie LEGO 75192",
+            "LEGO 75192 réservé",
+            "2 x LEGO 75192",
+        ],
+    )
+    def test_other_product(self, title: str) -> None:
+        assert is_not_the_set(title, NAME)
+
+    def test_genuine_titles_pass(self) -> None:
+        for item in GENUINE:
+            assert not is_not_the_set(item.title, NAME)
+
+    def test_a_set_really_called_display_is_not_rejected(self) -> None:
+        assert not is_not_the_set("LEGO 99999 Display Case Lego", "Display Case")
+        assert is_not_the_set("LEGO 99999 Display Case + vitrine", "Display Case")
+
+
+class TestAggregate:
+    def test_median_of_genuine_listings(self) -> None:
+        quote = aggregate(GENUINE)
+        assert quote is not None
+        assert quote.source is SOURCE
+        assert quote.amount == 660
+        assert (quote.min_amount, quote.max_amount, quote.lot_count) == (640, 700, 3)
+        assert quote.title == "3 annonces, de 640 à 700 €"
+        assert quote.source_url == GENUINE[1].url  # the cheapest one
+
+    def test_fewer_than_three_is_no_price(self) -> None:
+        assert aggregate(GENUINE[:2]) is None
+
+    def test_noise_is_filtered_before_counting(self) -> None:
+        noise = [
+            listing("LEGO 75192 pièces détachées", 30),
+            listing("Notice 75192", 5),
+            listing("Recherche LEGO 75192", 1),
+            listing("MOC compatible LEGO 75192", 90),
+            listing("Jouet 75192 neuf", 50),
+        ]
+        quote = aggregate(GENUINE + noise)
+        assert quote is not None and quote.lot_count == 3 and quote.amount == 660
+        assert aggregate(noise) is None
+
+    def test_noise_cannot_reach_the_count(self) -> None:
+        two_real = GENUINE[:2]
+        noise = [listing(f"LEGO 75192 lot {i}", 10) for i in range(5)]
+        assert aggregate(two_real + noise) is None
+
+    def test_extremes_are_trimmed(self) -> None:
+        outliers = [listing("LEGO 75192 Falcon occasion", 99), listing("LEGO 75192 Falcon rare", 3000)]
+        listings = [*GENUINE, *outliers]
+        quote = aggregate(listings)
+        assert quote is not None
+        assert (quote.min_amount, quote.max_amount, quote.lot_count) == (640, 700, 3)
+
+    def test_prices_far_below_lego_com_are_dropped(self) -> None:
+        cheap = [listing(f"LEGO 75192 Falcon {i}", 20) for i in range(4)]
+        assert aggregate(cheap, store_price=849.99) is None
+        assert aggregate(cheap) is not None  # without a reference they agree with each other
+
+    def test_the_same_listing_twice_counts_once(self) -> None:
+        twice = [GENUINE[0], GENUINE[0], GENUINE[1]]
+        assert aggregate(twice) is None
+        reposted = [
+            listing("LEGO 75192 Falcon", 650, "https://a/1"),
+            listing("LEGO 75192 Falcon", 650, "https://a/2"),
+            listing("LEGO 75192 Falcon", 650, "https://a/3"),
+        ]
+        assert aggregate(reposted) is None
+
+    def test_implausible_amounts_are_ignored(self) -> None:
+        bad = [listing(f"LEGO 75192 Falcon {i}", amount) for i, amount in enumerate((0, -5, 99999))]
+        assert aggregate(bad) is None

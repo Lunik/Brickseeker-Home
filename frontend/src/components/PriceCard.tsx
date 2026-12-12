@@ -14,6 +14,8 @@ import { Badge, Spinner } from './ui'
 const ROW_ORDER: PriceSourceKey[] = [
   'bricklinkNew',
   'bricklinkUsed',
+  'leboncoin',
+  'vinted',
   'amazon',
   'cdiscount',
   'cultura',
@@ -22,6 +24,8 @@ const ROW_ORDER: PriceSourceKey[] = [
   'laGrandeRecre',
   'joueclub',
 ]
+/** Individuals' listings: the quote is the median of N asking prices, not N lots sold. */
+const PEER_SOURCES = new Set<PriceSourceKey>(['leboncoin', 'vinted'])
 /**
  * A minifig is only ever sold on BrickLink — never at retail, which is why `resolve_minifig_price`
  * reads BrickLink alone. The backend already declines to scrape lego.com/retail sites for one
@@ -120,7 +124,9 @@ function QuoteRow({
             {quote.minAmount !== null && quote.maxAmount !== null && (
               <>
                 {formatEUR(quote.minAmount)} – {formatEUR(quote.maxAmount)}
-                {quote.lotCount !== null ? ` · ${quote.lotCount} lot(s)` : ''}
+                {quote.lotCount !== null
+                  ? ` · ${quote.lotCount} ${PEER_SOURCES.has(quote.source) ? 'annonce(s)' : 'lot(s)'}`
+                  : ''}
               </>
             )}
             {captchaRequired && (

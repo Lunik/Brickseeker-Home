@@ -81,6 +81,8 @@ export const SOURCE_LABEL: Record<string, string> = {
   kingJouet: 'King Jouet (neuf)',
   laGrandeRecre: 'La Grande Récré (neuf)',
   joueclub: 'JouéClub (neuf)',
+  leboncoin: 'Leboncoin (particuliers)',
+  vinted: 'Vinted (particuliers)',
   legoStore: 'lego.com (officiel)',
 }
 

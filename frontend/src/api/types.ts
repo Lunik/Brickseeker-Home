@@ -14,6 +14,8 @@ export type PriceSourceKey =
   | 'kingJouet'
   | 'laGrandeRecre'
   | 'joueclub'
+  | 'leboncoin'
+  | 'vinted'
 export type StoreAvailability = 'available' | 'outOfStock' | 'retired' | 'unknown'
 export type NonSetKind = 'merchandise' | 'book' | 'exclusive' | 'catalogArtifact'
 
