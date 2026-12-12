@@ -7,7 +7,7 @@ verbatim from iOS, is that the password is never retained.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends
 
@@ -15,7 +15,9 @@ from ..deps import ApiError, SessionDep, require_auth
 from ..schemas import CamelModel, OkOut
 from ..security import CredentialKey, get_bricklink_credentials, has_credential, set_credential
 from ..services import app_settings, brickset, catalog, collection_repo, rebrickable
+from ..services.bricklink import BrickLinkClient
 from ..services.price_updater import price_updater
+from ..services.pricing import PRICE_SOURCES
 
 router = APIRouter(prefix="/settings", tags=["réglages"], dependencies=[Depends(require_auth)])
 
@@ -28,9 +30,18 @@ class CredentialStatusOut(CamelModel):
     bricklink: bool
 
 
+class PriceSourceOut(CamelModel):
+    key: str
+    label: str
+    enabled: bool
+    needs_config: bool
+    configured: bool
+
+
 class SettingsOut(CamelModel):
     preferences: dict[str, Any]
     credentials: CredentialStatusOut
+    price_sources: list[PriceSourceOut]
     catalog: dict[str, Any]
     price_update: dict[str, Any]
 
@@ -62,11 +73,28 @@ async def _credential_status(session) -> CredentialStatusOut:
     )
 
 
+async def _price_sources(session, credentials: CredentialStatusOut) -> list[PriceSourceOut]:
+    disabled = await app_settings.disabled_price_sources(session)
+    return [
+        PriceSourceOut(
+            key=info.key,
+            label=info.label,
+            enabled=info.key not in disabled,
+            needs_config=info.needs_config,
+            # Only BrickLink has credentials to be missing; the others are always usable.
+            configured=credentials.bricklink if info.key == "bricklink" else True,
+        )
+        for info in PRICE_SOURCES
+    ]
+
+
 @router.get("", response_model=SettingsOut)
 async def read_settings(session: SessionDep) -> SettingsOut:
+    credentials = await _credential_status(session)
     return SettingsOut(
         preferences=await app_settings.all_settings(session),
-        credentials=await _credential_status(session),
+        credentials=credentials,
+        price_sources=await _price_sources(session, credentials),
         catalog=await catalog.catalog_status(session),
         price_update=price_updater.state,
     )
@@ -161,6 +189,29 @@ async def set_bricklink_credentials(payload: BrickLinkCredentialsIn, session: Se
     for key, value in values.items():
         await set_credential(session, key, value.strip())
     return OkOut()
+
+
+class CredentialCheckOut(CamelModel):
+    status: Literal["valid", "invalid", "unconfigured", "unreachable"]
+    message: str | None = None
+
+
+@router.post("/credentials/bricklink/verify", response_model=CredentialCheckOut)
+async def verify_bricklink_credentials(session: SessionDep) -> CredentialCheckOut:
+    """One real signed call: "enregistré" says nothing about whether BrickLink accepts the four
+    values. A refusal (401/403) is `invalid`; a network or rate-limit failure is `unreachable` —
+    it must not accuse credentials that may be perfectly good."""
+    credentials = await get_bricklink_credentials(session)
+    if credentials is None:
+        return CredentialCheckOut(status="unconfigured")
+    try:
+        async with BrickLinkClient(credentials) as client:
+            await client.get("/colors/1")
+    except ApiError as error:
+        if error.status_code in (401, 403):
+            return CredentialCheckOut(status="invalid", message="BrickLink a refusé ces identifiants.")
+        return CredentialCheckOut(status="unreachable", message=str(error.detail))
+    return CredentialCheckOut(status="valid")
 
 
 @router.delete("/credentials/bricklink", response_model=OkOut)

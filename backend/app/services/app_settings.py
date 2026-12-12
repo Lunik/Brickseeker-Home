@@ -37,6 +37,9 @@ DEFAULTS: dict[str, Any] = {
     "collectionPriceUpdate.lastCompletedAt": None,
     # Notifications
     "notifications.pushEnabled": False,
+    # Price sources switched off in Réglages (keys of `pricing.PRICE_SOURCES`). A list of the
+    # *disabled* ones so that a source added later is on by default.
+    "priceSources.disabled": [],
 }
 
 
@@ -84,3 +87,9 @@ async def update_settings(session: AsyncSession, values: dict[str, Any]) -> dict
             row.value = encoded
     await session.commit()
     return await all_settings(session)
+
+
+async def disabled_price_sources(session: AsyncSession) -> frozenset[str]:
+    """Sources the user switched off. Not querying one never touches its price history."""
+    raw = await get_setting(session, "priceSources.disabled")
+    return frozenset(str(key) for key in raw) if isinstance(raw, list) else frozenset()

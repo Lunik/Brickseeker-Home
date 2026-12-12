@@ -5,15 +5,27 @@ from __future__ import annotations
 
 import asyncio
 import time
+from contextlib import ExitStack
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from app.services import prices
+from app.services import app_settings, prices
 from app.services.prices import STALE_PRICE_THRESHOLD, is_price_stale
 from app.services.pricing import PriceQuote, PriceSource
 from app.services.rebrickable import LegoSet
+
+_REAL_DISABLED_SOURCES = app_settings.disabled_price_sources
+
+
+@pytest.fixture(autouse=True)
+def _all_sources_enabled():
+    """Most tests here pass `None` for the session, which cannot read the preference."""
+    with patch.object(
+        prices.app_settings, "disabled_price_sources", new=AsyncMock(return_value=frozenset())
+    ):
+        yield
 
 
 def test_never_fetched_is_stale() -> None:
@@ -350,3 +362,91 @@ async def test_a_series_variant_never_asks_the_retailers() -> None:
         await prices.refresh_set_prices(None, lego_set, include_store=False, mark_fetched=False)
 
     retailer.assert_not_awaited()
+
+
+def _silent_sources(**overrides):
+    """Every fetcher patched to answer nothing; `overrides` replaces one by module name."""
+    mocks = {
+        name: overrides.get(name, AsyncMock(return_value=None))
+        for name in (
+            "amazon",
+            "cdiscount",
+            "cultura",
+            "smyth_toys",
+            "king_jouet",
+            "la_grande_recre",
+            "joueclub",
+        )
+    }
+    patches = [
+        patch.object(getattr(prices, name), "fetch_price", new=mock) for name, mock in mocks.items()
+    ]
+    return mocks, patches
+
+
+@pytest.mark.asyncio
+async def test_disabled_sources_are_never_queried_but_history_survives(session) -> None:  # noqa: ANN001
+    from sqlalchemy import select
+
+    from app.models import PriceHistoryEntry
+
+    lego_set = LegoSet("12345", "Test set", 2024, 1, 100, None, None)
+    session.add(
+        PriceHistoryEntry(
+            set_num="12345", source="amazon", amount=20.0, currency="EUR", fetched_at=datetime.now(UTC)
+        )
+    )
+    await session.commit()
+    await app_settings.update_settings(
+        session, {"priceSources.disabled": ["amazon", "bricklink", "legoStore"]}
+    )
+
+    mocks, patches = _silent_sources()
+    bricklink_mock = AsyncMock(return_value=[])
+    with (
+        patch.object(
+            prices.app_settings, "disabled_price_sources", new=_REAL_DISABLED_SOURCES
+        ),
+        patch.object(prices.settings, "scraping_enabled", True),
+        patch.object(prices.bricklink, "fetch_prices", new=bricklink_mock),
+        patch.object(prices, "_read_store_price", new=AsyncMock(return_value=None)) as store,
+        patch.object(prices.alerts, "evaluate_alerts", new=AsyncMock(return_value=[])),
+        ExitStack() as stack,
+    ):
+        for retailer in patches:
+            stack.enter_context(retailer)
+        await prices.refresh_set_prices(session, lego_set)
+
+    mocks["amazon"].assert_not_awaited()
+    bricklink_mock.assert_not_awaited()
+    store.assert_not_awaited()
+    mocks["cdiscount"].assert_awaited_once()
+    history = (await session.execute(select(PriceHistoryEntry))).scalars().all()
+    assert [(row.source, row.amount) for row in history] == [("amazon", 20.0)]
+
+
+@pytest.mark.asyncio
+async def test_one_bricklink_switch_covers_new_and_used_in_the_background_pass() -> None:
+    lego_set = LegoSet("12345", "Test set", 2024, 1, 100, None, None)
+    bricklink_mock = AsyncMock(return_value=[])
+    with (
+        patch.object(
+            prices.app_settings,
+            "disabled_price_sources",
+            new=AsyncMock(return_value=frozenset({"bricklink"})),
+        ),
+        patch.object(prices.bricklink, "fetch_prices", new=bricklink_mock),
+    ):
+        assert await prices.fetch_prices(None, lego_set, bricklink_only=True) == []
+    bricklink_mock.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_a_disabled_retailer_cannot_be_replayed_after_a_captcha() -> None:
+    lego_set = LegoSet("12345", "Test set", 2024, 1, 100, None, None)
+    disabled = AsyncMock(return_value=frozenset({"amazon"}))
+    with (
+        patch.object(prices.app_settings, "disabled_price_sources", new=disabled),
+        pytest.raises(ValueError, match="désactivée"),
+    ):
+        await prices.refresh_retail_source(None, lego_set, "amazon")

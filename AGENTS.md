@@ -148,6 +148,17 @@ elle **pose** `prices_fetched_at` — c'est un vrai `refresh_set_prices`, toutes
 BrickLink seul pour une minifig — et son périmètre est « ce que l'utilisateur a réellement ouvert »,
 pas une liste entière : aucun risque de boucle Chromium sur toute une collection.
 
+## Désactiver une source l'empêche d'être interrogée, rien d'autre
+
+Réglages porte un interrupteur par source (`pricing.PRICE_SOURCES`, préférence `priceSources.disabled`,
+une liste de sources *désactivées* pour qu'une source ajoutée plus tard soit active d'office).
+`BrickLink` est **un seul** interrupteur pour le neuf et l'occasion. La garde vit uniquement dans
+`services/prices.py`, au point de collecte : les chaînes de `pricing.py` restent pures et ne la
+connaissent pas. Désactiver ne supprime **jamais** `PriceHistoryEntry` ; les prix courants en cache
+ne partent qu'à la prochaine réconciliation du set (et le prix lego.com, jamais réconcilié, reste).
+Le badge « valide » de BrickLink vient d'un vrai appel signé (`POST /settings/credentials/bricklink/verify`),
+car « enregistré » ne dit pas que BrickLink accepte les quatre valeurs.
+
 ## Le scraping est lent exprès
 
 `price_updater` traite les sets **strictement en série**, avec un délai entre chacun. Ce n'est pas
