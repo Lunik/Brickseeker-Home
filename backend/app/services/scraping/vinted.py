@@ -15,7 +15,9 @@ from ..pricing import PriceQuote, PriceSource, set_digits
 from ..rebrickable import LegoSet
 from .listing_search import fetch_listing_quote
 
-_CARD_SELECTOR = '[data-testid^="product-item-id-"]'
+# The title and price inside a card carry the card's id plus `--…`: without the `:not`, they would be
+# read as cards too and eat `MAX_CARDS` three to one.
+_CARD_SELECTOR = '[data-testid^="product-item-id-"]:not([data-testid*="--"])'
 _TITLE_SELECTOR = '[data-testid$="--description-title"]'
 _PRICE_SELECTOR = '[data-testid$="--price-text"]'
 _NO_RESULT_PATTERN = "aucun article|aucun r\\u00e9sultat|0 r\\u00e9sultat"
