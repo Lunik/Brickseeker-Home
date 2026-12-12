@@ -116,8 +116,11 @@ plus basse des deux médianes), la comparaison « prix vu » et la fiche. Elles 
 `_reference` de `quote_assessment`, et un particulier de confiance ne remplace pas un neuf douteux.
 Alertes et passe de fond restent BrickLink seul : aucun Chromium en boucle sur ces deux sites.
 
-Les sélecteurs des deux pages n'ont **pas** été vérifiés en direct à l'écriture (pas de réseau) :
-à sonder avant de croire un prix.
+**Vinted est vérifié en direct** (déc. 2026) : `--description-title` y est la *marque*, le titre de
+l'annonce est dans l'attribut `title` de l'élément interne du lien de la carte, et `--price-text` est
+le prix du vendeur (le prix « frais inclus » affiché à côté n'est pas lu). **Leboncoin ne l'est pas** :
+DataDome bloque Chromium headless (`ScrapeBlocked`, il suit donc le parcours CAPTCHA) et ses sélecteurs
+restent ceux supposés — à sonder avant de croire un prix.
 
 ## Ce qui est saisi à la main survit aux caches
 

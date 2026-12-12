@@ -1,8 +1,8 @@
 """Leboncoin: the median of what individuals ask for a set, never one listing.
 
-**Selectors not yet verified against the live site** — written from the markup as last seen, with
-no network to probe it from. Confirm on a real search before trusting a quote (`AGENTS.md`: every
-selector here encodes a bug only found by running against the real page).
+**Selectors not verified against the live site**: DataDome blocks headless Chromium on the search
+page (`ScrapeBlocked`), so they are the markup as last seen. Vinted's turned out wrong on first
+contact with the real page — confirm these on a real, unblocked search before trusting a quote.
 
 Leboncoin sits behind DataDome; a block surfaces as `ScrapeBlocked` and joins the usual CAPTCHA
 flow. The category is "Jeux & Jouets" (`category=...`) to keep out the cars and flats that happen to
