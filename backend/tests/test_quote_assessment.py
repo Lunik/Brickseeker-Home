@@ -286,3 +286,25 @@ class TestStats:
         assert body["totalValueEur"] == 240.0
         assert body["uncertainValueEur"] == 200.0
         assert body["uncertainSetCount"] == 1
+
+
+class TestPeerSources:
+    LEBONCOIN = PriceSource.LEBONCOIN
+
+    def test_they_never_set_the_market(self) -> None:
+        # Three individuals agreeing are not the three retailers `_reference` waits for.
+        quotes = [quote(self.LEBONCOIN, 100.0), quote(PriceSource.VINTED, 100.0), quote(AMAZON, 700.0)]
+        assert verdicts("75192-1", quotes)[AMAZON] == TRUSTED
+
+    def test_far_below_the_new_market_is_held_back(self) -> None:
+        quotes = [quote(NEW, 700.0, lots=10), quote(self.LEBONCOIN, 60.0)]
+        verdict, reason = verdicts("75192-1", quotes)[self.LEBONCOIN]
+        assert verdict is not QuoteVerdict.TRUSTED and reason is QuoteReason.FAR_BELOW_MARKET
+
+    def test_a_trusted_peer_does_not_replace_a_doubtful_new_price(self) -> None:
+        assessed = assess_quotes(
+            "75192-1",
+            [quote(AMAZON, 5000.0), quote(NEW, 700.0, lots=10), quote(self.LEBONCOIN, 500.0)],
+        )
+        assert AMAZON not in {q.source for q in usable_quotes(assessed)}
+        assert self.LEBONCOIN in {q.source for q in usable_quotes(assessed)}

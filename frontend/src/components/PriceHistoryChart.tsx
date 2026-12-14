@@ -25,6 +25,8 @@ const SOURCE_COLORS: Record<string, string> = {
   kingJouet: '#f97316',
   laGrandeRecre: '#06b6d4',
   joueclub: '#3b82f6',
+  leboncoin: '#84cc16',
+  vinted: '#14b8a6',
 }
 const FALLBACK_COLOR = 'rgb(var(--brand))'
 

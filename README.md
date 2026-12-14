@@ -54,6 +54,9 @@ Toutes celles de l'app iOS, à l'identique sauf mention contraire.
     Guide officielle (identifiants BrickLink requis),
   - des sites marchands (**Amazon**, **Cdiscount**, **Cultura**, **Smyths Toys**, **King Jouet**,
     **La Grande Récré**, **JouéClub**) avec accessoires filtrés,
+  - des annonces de particuliers (**Leboncoin**, **Vinted**) : médiane des seules annonces qui
+    sont bien le set **et d'occasion** (au moins trois) : les sets neufs ou scellés restent aux
+    marchands,
   - avec l'écart en % face au prix lego.com, et un objectif €/pièce configurable qui colore le
     prix en vert ou en rouge.
 

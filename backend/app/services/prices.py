@@ -35,7 +35,9 @@ from .scraping import (
     joueclub,
     king_jouet,
     la_grande_recre,
+    leboncoin,
     smyth_toys,
+    vinted,
 )
 from .scraping.browser import ScrapeBlocked
 from .scraping.lego_store import LegoStoreError, StorePrice
@@ -169,6 +171,8 @@ def _retail_fetchers() -> tuple[
         (PriceSource.KING_JOUET.value, king_jouet.fetch_price, True),
         (PriceSource.LA_GRANDE_RECRE.value, la_grande_recre.fetch_price, True),
         (PriceSource.JOUECLUB.value, joueclub.fetch_price, True),
+        (PriceSource.LEBONCOIN.value, leboncoin.fetch_price, True),
+        (PriceSource.VINTED.value, vinted.fetch_price, True),
     )
 
 

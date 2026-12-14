@@ -54,6 +54,8 @@ Invoque-les avec `skill: "nom-du-skill"` pendant ton travail.
 - `resolve_wishlist_price` (Liste cadeaux) : Amazon/Cdiscount **avant** lego.com
 - `resolve_minifig_price` : BrickLink seul
 
+Leboncoin et Vinted (`PEER_SOURCES`) ne sont **pas** des `RETAIL_SOURCES` : ils ne servent que le côté occasion (`resolve_used_price`, après BrickLink occasion) et jamais les chaînes neuf. Un prix = médiane d'au moins 3 annonces filtrées par `services/listing_filter.py`.
+
 ### Ce qui est saisi à la main survit aux caches
 
 `clear_cache()` purge `CachedSet`, `CachedSetList`, etc., mais **conserve** `ScanEvent`, `SetPurchaseRecord`, `PriceAlert`, `PriceHistoryEntry`, `CollectionValueSnapshot`. Un seuil d'alerte, un prix payé, la valeur d'une collection — ce qui n'existe nulle part ailleurs doit survivre.

@@ -98,6 +98,49 @@ décision porte sur le montant jugé et tombe dès que l'offre change du simple 
 et l'accueil affichent la part de la valeur qui repose sur un prix à confirmer. Écart assumé avec
 l'app iOS, qui n'a ni ces lignes ni ces boutons.
 
+## Leboncoin et Vinted : des annonces, pas des boutiques
+
+Une recherche par numéro y ramène des dizaines d'annonces qui ne sont pas le set : pièces détachées,
+notice seule, boîte vide, MOC « compatible », lots, minifigs, « recherche … », copies. La première
+annonce lue n'est jamais le prix. `services/listing_filter.py`, pur comme `pricing.py`, ne garde que
+les annonces dont le titre porte le numéro **en mot isolé** (ni `2019 ans`, ni `1000 pièces`, ni
+`71049-5`) *et* dit LEGO ou nomme le set, écarte les mots négatifs (les mots du nom du set sont
+neutralisés d'abord), dédoublonne, élague une fois les extrêmes, et ne rend un prix qu'à partir de
+**3 annonces** : la médiane, avec `lot_count`/min/max pour montrer la dispersion. Les scrapers
+(`scraping/leboncoin.py`, `vinted.py`) se bornent à lire les cartes ; le jugement ne se fait jamais
+dans le JS.
+
+Elles sont **hors `RETAIL_SOURCES`** (`PEER_SOURCES`) : un prix demandé d'occasion ne dit pas ce que
+coûte un neuf. Elles ne nourrissent que `resolve_used_price` (BrickLink occasion d'abord, sinon la
+plus basse des deux médianes), la comparaison « prix vu » et la fiche. Elles n'entrent jamais dans
+`_reference` de `quote_assessment`, et un particulier de confiance ne remplace pas un neuf douteux.
+Alertes et passe de fond restent BrickLink seul : aucun Chromium en boucle sur ces deux sites.
+
+**Les deux sont vérifiés en direct** (déc. 2026), et les deux ont contredit le balisage supposé.
+Vinted : `--description-title` est la *marque* ; le titre est dans l'attribut `title` de l'élément
+interne du lien de la carte ; `--price-text` est le prix du vendeur (le « frais inclus » voisin n'est
+pas lu). Leboncoin : la carte est `article[aria-label]` (titre = cet `aria-label`), le
+`div[data-qa-id=aditem_container]` n'est pas un lien ; le prix du vendeur est le `<p>` « Prix: 800 € »
+(le « dès 801,99 € » ajoute les frais acheteur). Un titre qui dit « complet, avec boîte et notice » ou
+« sur-carton » décrit un set complet : `notice`/`carton` ne rejettent que seuls (« notice seule »).
+
+**Leboncoin ne se lit qu'après un CAPTCHA humain.** DataDome sert à Chromium headless une page
+terminale sans slider : l'app l'affiche comme `InteractiveChallengeUnavailable` (« refuse cette session
+interactive ») et le parcours « CAPTCHA en attente » renvoie alors à `returnTo`, donc à l'accueil. C'est
+le comportement voulu, pas un bug ; seul le Browserless headful du conteneur peut le passer.
+
+**Ces deux sources sont « occasion » : seules les annonces d'occasion comptent.** Mesuré en direct sur
+le 75192 : la médiane de toutes les annonces donnait 699 € (Vinted) et 745 € (Leboncoin), au niveau de
+BrickLink *neuf* (654 €), alors que BrickLink occasion vaut 426 €. Les annonces « neuf » tirent tout
+vers le haut. `listing_filter.listing_condition` classe chaque annonce : le champ d'état de Vinted
+l'emporte (« New with tags », « Neuf sans étiquette » = neuf ; « Very good », « Très bon état » =
+occasion — l'interface suit la langue du navigateur, donc les deux langues), sinon le titre (« monté »,
+« complet avec notice », « neuf non scellé » = occasion ; « scellé », « blister » = neuf). **Un titre
+qui n'en dit rien est `UNKNOWN` et n'est jamais compté comme occasion** : sur une vraie recherche
+Leboncoin, 14 annonces sur 30 se taisaient et valaient 650–780 €, des sets scellés pour l'essentiel.
+Un état d'occasion ne l'emporte pas sur un titre « scellé ». Résultat réel : Vinted 550 € (8 annonces),
+Leboncoin 610 € (4 annonces) ; en dessous de 3 annonces d'occasion, pas de prix.
+
 ## Ce qui est saisi à la main survit aux caches
 
 `clear_cache()` supprime `CachedSet`, `CachedSetList`, `CachedSetPrice`, `SoldListing`,

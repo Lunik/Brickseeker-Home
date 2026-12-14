@@ -54,6 +54,8 @@ class PriceSource(StrEnum):
     KING_JOUET = "kingJouet"
     LA_GRANDE_RECRE = "laGrandeRecre"
     JOUECLUB = "joueclub"
+    LEBONCOIN = "leboncoin"
+    VINTED = "vinted"
 
     @property
     def is_used(self) -> bool:
@@ -71,6 +73,8 @@ class PriceSource(StrEnum):
             PriceSource.KING_JOUET: "King Jouet (neuf)",
             PriceSource.LA_GRANDE_RECRE: "La Grande Récré (neuf)",
             PriceSource.JOUECLUB: "JouéClub (neuf)",
+            PriceSource.LEBONCOIN: "Leboncoin (occasion)",
+            PriceSource.VINTED: "Vinted (occasion)",
         }[self]
 
 
@@ -95,6 +99,8 @@ PRICE_SOURCES: tuple[SourceInfo, ...] = (
     SourceInfo(PriceSource.KING_JOUET.value, "King Jouet"),
     SourceInfo(PriceSource.LA_GRANDE_RECRE.value, "La Grande Récré"),
     SourceInfo(PriceSource.JOUECLUB.value, "JouéClub"),
+    SourceInfo(PriceSource.LEBONCOIN.value, "Leboncoin (occasion)"),
+    SourceInfo(PriceSource.VINTED.value, "Vinted (occasion)"),
 )
 
 
@@ -241,6 +247,17 @@ RETAIL_SOURCES = (
     PriceSource.JOUECLUB,
 )
 
+#: Individuals' listings, not shops. Deliberately **not** in `RETAIL_SOURCES`: their price is the
+#: median of many asking prices, which says what the set fetches second-hand, never what a new one
+#: costs. They only ever feed the *used* side (`resolve_used_price`) and the price comparison.
+PEER_SOURCES = (
+    PriceSource.LEBONCOIN,
+    PriceSource.VINTED,
+)
+
+#: Every source fetched through the headless browser, shops and individuals alike.
+SCRAPED_SOURCES = (*RETAIL_SOURCES, *PEER_SOURCES)
+
 
 def _best_retail(quotes: Sequence[PriceQuote], pick: Callable[[float, float], float]) -> float | None:
     values = [_amount(quotes, source) for source in RETAIL_SOURCES]
@@ -271,6 +288,18 @@ def best_amazon_or_cdiscount(quotes: Sequence[PriceQuote]) -> float | None:
 def most_expensive_amazon_or_cdiscount(quotes: Sequence[PriceQuote]) -> float | None:
     """Compatibility shim: now covers every external retail source."""
     return most_expensive_external_retail(quotes)
+
+
+def resolve_used_price(quotes: Sequence[PriceQuote]) -> float | None:
+    """BrickLink's realised used sales first; individuals' listings only when it has none, and then
+    the cheaper of the two medians. Asking prices run above what things sell for, so the lower
+    reading is the safer one to put a value on."""
+    used = _amount(quotes, PriceSource.BRICKLINK_USED)
+    if used is not None:
+        return used
+    peers = [_amount(quotes, source) for source in PEER_SOURCES]
+    found = [value for value in peers if value is not None]
+    return min(found) if found else None
 
 
 # --------------------------------------------------------------------------------------
@@ -323,7 +352,7 @@ def resolve_collection_price_detailed(
     strictly last-resort (#194 — dropping such sets both under-counted the collection and left
     "Compléter les prix manquants" looping on sets a re-fetch could never fix).
     """
-    used_price = _amount(quotes, PriceSource.BRICKLINK_USED)
+    used_price = resolve_used_price(quotes)
     new_price = _resolve_new_price_for_valuation(store_price_eur, availability, quotes)
 
     if (condition or ListCondition.NEW) is ListCondition.NEW:
@@ -557,6 +586,7 @@ def evaluate_deal(
         PriceSource.BRICKLINK_NEW,
         *RETAIL_SOURCES,
         PriceSource.BRICKLINK_USED,
+        *PEER_SOURCES,
     ):
         quote = _quote(quotes, source)
         if quote is None or quote.currency != currency:
@@ -603,7 +633,7 @@ def best_deal(
         return best
 
     return best_in((PriceSource.BRICKLINK_NEW, PriceSource.AMAZON, PriceSource.CDISCOUNT)) or best_in(
-        (PriceSource.BRICKLINK_USED,)
+        (PriceSource.BRICKLINK_USED, *PEER_SOURCES)
     )
 
 

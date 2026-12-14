@@ -385,3 +385,48 @@ def test_blocked_sets_expire_after_one_day(monkeypatch) -> None:
     assert prices.blocked_sources() == {"kingJouet": ["2-1"]}
     now[0] += prices.BLOCKED_SET_MAX_AGE_SECONDS
     assert prices.blocked_sources() == {}
+
+
+def test_warnings_accumulate_one_per_line_without_repeating() -> None:
+    operation = InteractiveOperation("op", "75192-1", "running", datetime.now(UTC), datetime.now(UTC))
+    assert operation.warning is None
+    operation.add_warning("King Jouet refuse.")
+    operation.add_warning("JouéClub refuse.")
+    operation.add_warning("King Jouet refuse.")  # the same refusal is not said twice
+    assert operation.warning == "King Jouet refuse.\nJouéClub refuse."
+
+
+@pytest.mark.asyncio
+async def test_two_retailers_refusing_the_session_are_both_reported() -> None:
+    """After skipping Cultura, King Jouet then JouéClub both refuse; only the last used to show."""
+    manager = InteractivePriceManager()
+    lego_set = LegoSet("75192-1", "Millennium Falcon", 2017, 1, 7541, None, None)
+    blocked = {
+        "kingJouet": "https://www.king-jouet.com/search",
+        "joueclub": "https://www.joueclub.fr/recherche",
+    }
+
+    async def initial_refresh(_session, _target, **kwargs):
+        for source, url in blocked.items():
+            kwargs["on_captcha"](source, ScrapeBlocked("DataDome CAPTCHA", url))
+        return {}
+
+    async def still_blocked(_operation, _lego_set, source, current):
+        return current
+
+    async def refused(_operation, _lego_set, _source, _blocked):
+        raise interactive_prices.browser.InteractiveChallengeUnavailable("pas de slider")
+
+    with (
+        patch.object(manager, "_lego_set", new=AsyncMock(return_value=lego_set)),
+        patch.object(manager, "_retry_blocked_source", new=AsyncMock(side_effect=still_blocked)),
+        patch.object(manager, "_resolve_source", new=AsyncMock(side_effect=refused)),
+        patch.object(interactive_prices, "session_scope", _session_scope),
+        patch.object(interactive_prices.prices, "refresh_set_prices", new=initial_refresh),
+    ):
+        operation = manager.start("75192-1")
+        await manager._operations[operation["operationId"]].task
+
+    warning = manager.state(operation["operationId"])["warning"]
+    assert "King Jouet" in warning and "JouéClub" in warning
+    assert warning.count("\n") == 1

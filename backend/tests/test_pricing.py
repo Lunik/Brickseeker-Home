@@ -28,6 +28,7 @@ from app.services.pricing import (
     percent_vs_store,
     resolve_collection_price,
     resolve_collection_price_condition,
+    resolve_collection_price_detailed,
     resolve_minifig_price,
     resolve_new_price,
     resolve_wishlist_price,
@@ -355,3 +356,45 @@ class TestRetiredValuation:
 
     def test_buy_now_chain_is_untouched(self) -> None:
         assert resolve_new_price(50.0, StoreAvailability.RETIRED, [self.BRICKLINK_20, AMAZON_30]) == 30.0
+
+
+class TestPeerSources:
+    """Leboncoin and Vinted are second-hand medians: they may value a used set, never a new one."""
+
+    @staticmethod
+    def _quotes():
+        return [
+            PriceQuote(source=PriceSource.LEBONCOIN, amount=300.0, lot_count=5),
+            PriceQuote(source=PriceSource.VINTED, amount=250.0, lot_count=4),
+        ]
+
+    def test_they_are_not_retail(self) -> None:
+        from app.services.pricing import PEER_SOURCES, RETAIL_SOURCES
+
+        assert not set(PEER_SOURCES) & set(RETAIL_SOURCES)
+
+    def test_used_price_prefers_bricklink_then_the_cheaper_peer(self) -> None:
+        from app.services.pricing import resolve_used_price
+
+        assert resolve_used_price(self._quotes()) == 250.0
+        with_bricklink = [*self._quotes(), PriceQuote(source=PriceSource.BRICKLINK_USED, amount=400.0)]
+        assert resolve_used_price(with_bricklink) == 400.0
+        assert resolve_used_price([]) is None
+
+    def test_new_chains_never_read_them(self) -> None:
+        quotes = self._quotes()
+        assert resolve_new_price(None, StoreAvailability.UNKNOWN, quotes) is None
+        assert resolve_wishlist_price(None, quotes) is None
+        assert resolve_minifig_price(ListCondition.USED, quotes) is None
+
+    def test_a_new_collection_only_reaches_them_as_a_labelled_last_resort(self) -> None:
+        resolved = resolve_collection_price_detailed(
+            None, ListCondition.NEW, StoreAvailability.UNKNOWN, self._quotes()
+        )
+        assert resolved == (250.0, ListCondition.USED)
+
+    def test_a_used_collection_falls_back_on_them(self) -> None:
+        assert (
+            resolve_collection_price(None, ListCondition.USED, StoreAvailability.UNKNOWN, self._quotes())
+            == 250.0
+        )

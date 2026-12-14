@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from statistics import median
 
-from .pricing import RETAIL_SOURCES, PriceQuote, PriceSource, is_set_variant
+from .pricing import PEER_SOURCES, RETAIL_SOURCES, PriceQuote, PriceSource, is_set_variant
 
 #: Under this share of the market a retail offer is another product: on a real 506-set collection
 #: these quotes were 1 % to 8 % of what the set sells for, while genuine offers sit well above it.
@@ -178,7 +178,10 @@ def _automatic(
     source = quote.source.value
     title = evidence.titles.get(source)
 
-    if quote.source in RETAIL_SOURCES:
+    if quote.source in (*RETAIL_SOURCES, *PEER_SOURCES):
+        # An individuals' median is always set against the *new* market: second-hand is rightly
+        # below it, so only the far-below floor and the far-above ceiling mean anything. Their
+        # titles are the scraper's own summary, so `is_other_product` has nothing to find there.
         if is_set_variant(set_num):
             return QuoteVerdict.REJECTED, QuoteReason.SERIES_VARIANT
         if title and is_other_product(title, evidence.set_name):
@@ -230,7 +233,7 @@ def assess_quotes(
 
 
 def _is_used_condition(quote: PriceQuote) -> bool:
-    return quote.source is PriceSource.BRICKLINK_USED
+    return quote.source is PriceSource.BRICKLINK_USED or quote.source in PEER_SOURCES
 
 
 def _fallback_suspects(assessed: Sequence[AssessedQuote]) -> list[AssessedQuote]:
