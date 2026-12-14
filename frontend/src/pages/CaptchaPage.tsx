@@ -12,6 +12,12 @@ const POINTER_MOVE_INTERVAL_MS = 16
 // Moves piling up behind a slow request are stale by the time they would land; clicks never drop.
 const MAX_PENDING_MOVES = 3
 
+/** Leaves the validation page: closes the window it was opened in, or goes back where it came from. */
+function leavePage(returnTo: string) {
+  if (window.opener) window.close()
+  else window.location.replace(returnTo)
+}
+
 export default function CaptchaPage() {
   const { challengeId = 'waiting' } = useParams()
   const location = useLocation()
@@ -94,8 +100,11 @@ export default function CaptchaPage() {
         }
         if (state.status === 'completed' || state.status === 'cancelled') {
           cancelOnExit.current = false
-          if (window.opener) window.close()
-          else window.location.replace(returnTo)
+          // A warning is the only place the user learns *why* a source stayed blocked (a retailer
+          // serving no slider, say). Leaving at once would drop them on the home page with no
+          // explanation, so the page stays and offers the way out itself.
+          if (state.status === 'completed' && state.warning) return
+          leavePage(returnTo)
         } else if (state.status === 'failed') {
           setWaitingError(state.error ?? 'Actualisation interactive impossible.')
         }
@@ -196,7 +205,10 @@ export default function CaptchaPage() {
     sendInput('key', { key: printable ? null : key, text: printable ? event.key : null })
   }
 
-  if (waiting) {
+  const terminal = operationState?.status === 'completed' || operationState?.status === 'cancelled'
+  const warning = terminal ? operationState?.warning : null
+
+  if (waiting && !terminal) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-surface px-6 text-center">
         <div className="space-y-3">
@@ -224,7 +236,6 @@ export default function CaptchaPage() {
     )
   }
 
-  const terminal = operationState?.status === 'completed' || operationState?.status === 'cancelled'
   if (submitted || terminal) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-surface px-6 text-center">
@@ -233,9 +244,18 @@ export default function CaptchaPage() {
           <h1 className="text-xl font-bold text-ink">
             {terminal ? 'Actualisation terminée' : 'Validation en cours…'}
           </h1>
-          <p className="text-sm text-ink-muted">
-            BrickSeeker vérifie la session et reprend uniquement la source concernée.
-          </p>
+          {warning ? (
+            <>
+              <p className="text-sm text-ink">{warning}</p>
+              <button type="button" className="btn-secondary w-full" onClick={() => leavePage(returnTo)}>
+                {window.opener ? 'Fermer' : 'Retour'}
+              </button>
+            </>
+          ) : (
+            <p className="text-sm text-ink-muted">
+              BrickSeeker vérifie la session et reprend uniquement la source concernée.
+            </p>
+          )}
         </div>
       </div>
     )
