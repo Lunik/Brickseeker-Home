@@ -155,6 +155,14 @@ class InteractiveOperation:
             ),
         }
 
+    def add_warning(self, message: str) -> None:
+        """One line per message. Several retailers can refuse in one operation (King Jouet, then
+        Leboncoin…), and a plain assignment kept only the last, so the others failed unseen."""
+        if self.warning is None:
+            self.warning = message
+        elif message not in self.warning.split("\n"):
+            self.warning = f"{self.warning}\n{message}"
+
     def record_source_progress(self, source: str, status: prices.SourceProgressStatus) -> None:
         if status == "started":
             if source not in self.active_sources:
@@ -408,12 +416,12 @@ class InteractivePriceManager:
                     raise
                 except InteractiveChallengeUnavailable:
                     label = source_display_name(source)
-                    operation.warning = (
+                    operation.add_warning(
                         f"{label} refuse cette session interactive ; réessayez plus tard."
                     )
                 except Exception as error:  # noqa: BLE001 - one retailer must not hide the next
                     label = source_display_name(source)
-                    operation.warning = f"{label} n'a pas pu ouvrir sa validation."
+                    operation.add_warning(f"{label} n'a pas pu ouvrir sa validation.")
                     logger.warning(
                         "Validation interactive échouée pour %s (%s)",
                         source,
@@ -427,10 +435,10 @@ class InteractivePriceManager:
                     source_display_name(source)
                     for source in operation.captcha_required_sources
                 )
-                operation.warning = f"CAPTCHA encore requis : {names}."
+                operation.add_warning(f"CAPTCHA encore requis : {names}.")
         except asyncio.CancelledError:
             operation.status = "cancelled"
-            operation.warning = "Actualisation interactive annulée."
+            operation.add_warning("Actualisation interactive annulée.")
         except Exception as error:  # noqa: BLE001 - state must become terminal for the polling UI
             operation.status = "failed"
             operation.error = str(error)
@@ -462,12 +470,12 @@ class InteractivePriceManager:
                 except asyncio.CancelledError:
                     raise
                 except InteractiveChallengeUnavailable:
-                    operation.warning = (
+                    operation.add_warning(
                         f"{source_display_name(source)} refuse cette session interactive ; "
                         "réessayez plus tard."
                     )
                 except Exception as error:  # noqa: BLE001 - one retailer must not hide the next
-                    operation.warning = (
+                    operation.add_warning(
                         f"{source_display_name(source)} n'a pas pu ouvrir sa validation."
                     )
                     logger.warning(
@@ -476,10 +484,10 @@ class InteractivePriceManager:
             operation.status = "completed"
             if operation.warning is None and prices.blocked_sources():
                 names = ", ".join(source_display_name(source) for source in pending)
-                operation.warning = f"CAPTCHA encore requis : {names}."
+                operation.add_warning(f"CAPTCHA encore requis : {names}.")
         except asyncio.CancelledError:
             operation.status = "cancelled"
-            operation.warning = "Actualisation interactive annulée."
+            operation.add_warning("Actualisation interactive annulée.")
         except Exception as error:  # noqa: BLE001 - state must become terminal for the polling UI
             operation.status = "failed"
             operation.error = str(error)
@@ -526,7 +534,7 @@ class InteractivePriceManager:
                     on_progress=operation.record_source_progress,
                 )
             if source in retry:
-                operation.warning = (
+                operation.add_warning(
                     f"{source_display_name(source)} bloque à nouveau ; "
                     "relancez la validation pour les sets restants."
                 )
@@ -567,7 +575,7 @@ class InteractivePriceManager:
                 operation.updated_at = datetime.now(UTC)
                 return None
             if source not in retry:
-                operation.warning = (
+                operation.add_warning(
                     f"{source_display_name(source)} n'a pas pu être vérifié après ses nouvelles tentatives."
                 )
                 return None
@@ -611,7 +619,7 @@ class InteractivePriceManager:
                 )
             except TimeoutError:
                 timed_out = True
-                operation.warning = (
+                operation.add_warning(
                     f"Validation expirée pour {source_display_name(source)}."
                 )
             except asyncio.CancelledError:
@@ -631,7 +639,7 @@ class InteractivePriceManager:
             if current is None:
                 return
 
-        operation.warning = (
+        operation.add_warning(
             f"Le CAPTCHA {source_display_name(source)} n'a pas été validé."
         )
 

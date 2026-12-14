@@ -246,7 +246,7 @@ export default function CaptchaPage() {
           </h1>
           {warning ? (
             <>
-              <p className="text-sm text-ink">{warning}</p>
+              <p className="whitespace-pre-line text-sm text-ink">{warning}</p>
               <button type="button" className="btn-secondary w-full" onClick={() => leavePage(returnTo)}>
                 {window.opener ? 'Fermer' : 'Retour'}
               </button>
