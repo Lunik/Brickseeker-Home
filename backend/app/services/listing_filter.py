@@ -17,6 +17,7 @@ import unicodedata
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from enum import StrEnum
 from statistics import median
 
 from .pricing import PriceQuote, PriceSource
@@ -65,11 +66,67 @@ _NOT_THE_SET = re.compile(
 )
 
 
+class Condition(StrEnum):
+    NEW = "new"
+    USED = "used"
+    UNKNOWN = "unknown"
+
+
 @dataclass(slots=True, frozen=True)
 class Listing:
     title: str
     amount: float
     url: str | None = None
+    #: The site's own condition field when it has one (Vinted: "Very good", "Neuf avec étiquette").
+    condition: str | None = None
+
+
+#: Vinted's condition field, in French and in English (the UI language follows the browser).
+#: New is tested first: "New with tags" contains nothing used, but "Neuf sans étiquette" is not "bon état".
+_FIELD_NEW = re.compile(r"\bneuf\b|\bnew\b", re.IGNORECASE)
+_FIELD_USED = re.compile(
+    r"tr[eè]s bon [ée]tat|bon [ée]tat|satisfaisant|very good|\bgood\b|satisfactory", re.IGNORECASE
+)
+#: A title that says the box was opened, whatever else it says ("neuf non scellé" is not sealed).
+_TITLE_UNSEALED = re.compile(
+    r"non[- ]scell|d[ée]j[àa] ouvert|\bouvert|unsealed|opened|sans blister|comme neuf|quasi neuf"
+    r"|presque neuf|[ée]tat neuf correct",
+    re.IGNORECASE,
+)
+_TITLE_SEALED = re.compile(
+    r"scell|sealed|blister|misb|bnib|\bnib\b|jamais ouvert|non ouvert|\bneuf\b|\bneuve\b|nouveau|\bnew\b",
+    re.IGNORECASE,
+)
+_TITLE_USED = re.compile(
+    r"mont[ée]e?s?\b|assembl|construit|d'occasion|occasion|\bused\b|\bbuilt\b|bon [ée]tat|utilis[ée]"
+    r"|compl[eè]te?\b|avec notice|avec bo[iî]te",
+    re.IGNORECASE,
+)
+
+
+def listing_condition(listing: Listing) -> Condition:
+    """Sealed, used, or not said. `UNKNOWN` is its own answer: a title that says nothing about the
+    state is most often a sealed set (on a real Leboncoin search, 15 of 30 said nothing and sat at
+    650–780 €), so it is never counted as used.
+
+    The site's own field wins when it has one. A used field over a title that says "scellé" is a
+    contradiction, and the sealed reading is kept.
+    """
+    title = listing.title
+    field = listing.condition or ""
+    if field:
+        if _FIELD_NEW.search(field):
+            return Condition.NEW
+        if _FIELD_USED.search(field):
+            contradicted = _TITLE_SEALED.search(title) and not _TITLE_UNSEALED.search(title)
+            return Condition.NEW if contradicted else Condition.USED
+    if _TITLE_UNSEALED.search(title):
+        return Condition.USED
+    if _TITLE_SEALED.search(title):
+        return Condition.NEW
+    if _TITLE_USED.search(title):
+        return Condition.USED
+    return Condition.UNKNOWN
 
 
 def _fold(text: str) -> str:
@@ -162,6 +219,7 @@ def accepted_listings(
     digits: str,
     set_name: str = "",
     store_price: float | None = None,
+    used_only: bool = False,
 ) -> list[Listing]:
     plausible = [
         item
@@ -169,6 +227,7 @@ def accepted_listings(
         if 0 < item.amount <= PLAUSIBLE_MAX_AMOUNT
         and (not store_price or item.amount >= store_price * MINIMUM_RATIO_TO_STORE)
         and is_this_set(item, digits, set_name)
+        and (not used_only or listing_condition(item) is Condition.USED)
     ]
     unique = _dedupe(plausible)
     if len(unique) < MINIMUM_LISTINGS:
@@ -183,18 +242,20 @@ def aggregate_listings(
     set_name: str = "",
     store_price: float | None = None,
     currency: str = "EUR",
+    used_only: bool = False,
 ) -> PriceQuote | None:
     """The median of the listings that really are this set, or `None` when fewer than three are.
 
     `amount` is the median — a single odd listing cannot move it — and the range and the count ride
     along so the set sheet can show how far apart the sellers are.
     """
-    kept = accepted_listings(listings, digits, set_name, store_price)
+    kept = accepted_listings(listings, digits, set_name, store_price, used_only)
     if len(kept) < MINIMUM_LISTINGS:
         return None
     amounts = sorted(item.amount for item in kept)
     low, high = amounts[0], amounts[-1]
     cheapest = min(kept, key=lambda item: item.amount)
+    kind = " d'occasion" if used_only else ""
     return PriceQuote(
         source=source,
         amount=round(float(median(amounts)), 2),
@@ -204,5 +265,5 @@ def aggregate_listings(
         min_amount=low,
         max_amount=high,
         lot_count=len(kept),
-        title=f"{len(kept)} annonces, de {low:g} à {high:g} €",
+        title=f"{len(kept)} annonces{kind}, de {low:g} à {high:g} €",
     )

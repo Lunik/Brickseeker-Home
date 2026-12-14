@@ -5,10 +5,12 @@ from __future__ import annotations
 import pytest
 
 from app.services.listing_filter import (
+    Condition,
     Listing,
     aggregate_listings,
     has_set_number,
     is_not_the_set,
+    listing_condition,
     says_lego,
 )
 from app.services.pricing import PriceSource
@@ -172,3 +174,57 @@ class TestAggregate:
     def test_implausible_amounts_are_ignored(self) -> None:
         bad = [listing(f"LEGO 75192 Falcon {i}", amount) for i, amount in enumerate((0, -5, 99999))]
         assert aggregate(bad) is None
+
+
+class TestCondition:
+    @pytest.mark.parametrize(
+        ("field", "expected"),
+        [
+            ("New with tags", Condition.NEW),
+            ("New without tags", Condition.NEW),
+            ("Neuf avec étiquette", Condition.NEW),
+            ("Neuf sans étiquette", Condition.NEW),
+            ("Very good", Condition.USED),
+            ("Good", Condition.USED),
+            ("Très bon état", Condition.USED),
+            ("Satisfaisant", Condition.USED),
+        ],
+    )
+    def test_vinted_field_in_both_languages(self, field, expected) -> None:
+        item = Listing("Lego 75192", 600, condition=field)
+        assert listing_condition(item) is expected
+
+    def test_a_used_field_does_not_override_a_sealed_title(self) -> None:
+        item = Listing("Lego 75192 scellé", 600, condition="Very good")
+        assert listing_condition(item) is Condition.NEW
+
+    @pytest.mark.parametrize(
+        ("title", "expected"),
+        [
+            ("Lego 75192 monté", Condition.USED),
+            ("Lego 75192 - complet, avec boîte et notice", Condition.USED),
+            ("Lego 75192 Neuf non scellé", Condition.USED),
+            ("Lego 75192 neuf sous blister", Condition.NEW),
+            ("Lego 75192 sealed", Condition.NEW),
+            ("Lego 75192 UCS Millennium Falcon", Condition.UNKNOWN),
+        ],
+    )
+    def test_title_only(self, title, expected) -> None:
+        assert listing_condition(Listing(title, 600)) is expected
+
+    def test_used_only_drops_sealed_and_silent_listings(self) -> None:
+        mixed = [
+            Listing("Lego 75192 neuf scellé", 800),
+            Listing("Lego 75192 UCS", 700),
+            Listing("Lego 75192 monté", 400),
+            Listing("Lego 75192 occasion", 450),
+            Listing("Lego 75192 complet avec notice", 500),
+        ]
+        from app.services.listing_filter import aggregate_listings
+
+        quote = aggregate_listings(mixed, SOURCE, "75192", NAME, used_only=True)
+        assert quote is not None
+        assert (quote.amount, quote.lot_count) == (450, 3)
+        assert quote.title == "3 annonces d'occasion, de 400 à 500 €"
+        everything = aggregate_listings(mixed, SOURCE, "75192", NAME)
+        assert everything is not None and everything.lot_count == 5

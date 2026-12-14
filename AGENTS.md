@@ -129,6 +129,18 @@ terminale sans slider : l'app l'affiche comme `InteractiveChallengeUnavailable` 
 interactive ») et le parcours « CAPTCHA en attente » renvoie alors à `returnTo`, donc à l'accueil. C'est
 le comportement voulu, pas un bug ; seul le Browserless headful du conteneur peut le passer.
 
+**Ces deux sources sont « occasion » : seules les annonces d'occasion comptent.** Mesuré en direct sur
+le 75192 : la médiane de toutes les annonces donnait 699 € (Vinted) et 745 € (Leboncoin), au niveau de
+BrickLink *neuf* (654 €), alors que BrickLink occasion vaut 426 €. Les annonces « neuf » tirent tout
+vers le haut. `listing_filter.listing_condition` classe chaque annonce : le champ d'état de Vinted
+l'emporte (« New with tags », « Neuf sans étiquette » = neuf ; « Very good », « Très bon état » =
+occasion — l'interface suit la langue du navigateur, donc les deux langues), sinon le titre (« monté »,
+« complet avec notice », « neuf non scellé » = occasion ; « scellé », « blister » = neuf). **Un titre
+qui n'en dit rien est `UNKNOWN` et n'est jamais compté comme occasion** : sur une vraie recherche
+Leboncoin, 14 annonces sur 30 se taisaient et valaient 650–780 €, des sets scellés pour l'essentiel.
+Un état d'occasion ne l'emporte pas sur un titre « scellé ». Résultat réel : Vinted 550 € (8 annonces),
+Leboncoin 610 € (4 annonces) ; en dessous de 3 annonces d'occasion, pas de prix.
+
 ## Ce qui est saisi à la main survit aux caches
 
 `clear_cache()` supprime `CachedSet`, `CachedSetList`, `CachedSetPrice`, `SoldListing`,

@@ -68,10 +68,16 @@ def _extract_js(
 """
 
 
-#: Vinted's accessible title is the whole card read out ("Lego 75192, marque: LEGO, état: …, 600.00 €"):
-#: the brand, the condition and the prices after it are not the seller's title, and a price or a
-#: size in there could even contain the set number.
-_ACCESSIBLE_SUFFIX = re.compile(r",\s*marque\s*:.*$", re.IGNORECASE)
+#: Vinted's accessible title is the whole card read out ("Lego 75192, marque: LEGO, état: Très bon
+#: état, taille: …, 600.00 €"), in the language of the browser ("brand: …, condition: Very good").
+#: The brand, the condition and the prices after it are not the seller's title, and a price or a size
+#: in there could even contain the set number. The condition is kept: it is what tells a sealed set
+#: from a used one.
+_ACCESSIBLE_SUFFIX = re.compile(r",\s*(?:marque|brand)\s*:.*$", re.IGNORECASE)
+_CONDITION = re.compile(
+    r"(?:\b[ée]tat|\bcondition)\s*:\s*(?P<value>[^,]+?)\s*(?:,\s*(?:taille|size)\s*:|,\s*\d|$)",
+    re.IGNORECASE,
+)
 
 
 def listings_from_payload(payload: object) -> list[Listing]:
@@ -94,8 +100,10 @@ def listings_from_payload(payload: object) -> list[Listing]:
             continue
         link = url if isinstance(url, str) else None
         clean = _ACCESSIBLE_SUFFIX.sub("", title).strip()
+        found = _CONDITION.search(title)
+        condition = found.group("value").strip() if found else None
         if clean:
-            listings.append(Listing(title=clean, amount=amount, url=link))
+            listings.append(Listing(title=clean, amount=amount, url=link, condition=condition))
     return listings
 
 
@@ -127,4 +135,7 @@ async def fetch_listing_quote(
         payload = json.loads(raw)
     except (TypeError, json.JSONDecodeError):
         return None
-    return aggregate_listings(listings_from_payload(payload), source, digits, lego_set.name)
+    # These two are second-hand sources: a sealed set belongs to the shops, not to them.
+    return aggregate_listings(
+        listings_from_payload(payload), source, digits, lego_set.name, used_only=True
+    )

@@ -73,8 +73,8 @@ class PriceSource(StrEnum):
             PriceSource.KING_JOUET: "King Jouet (neuf)",
             PriceSource.LA_GRANDE_RECRE: "La Grande Récré (neuf)",
             PriceSource.JOUECLUB: "JouéClub (neuf)",
-            PriceSource.LEBONCOIN: "Leboncoin (particuliers)",
-            PriceSource.VINTED: "Vinted (particuliers)",
+            PriceSource.LEBONCOIN: "Leboncoin (occasion)",
+            PriceSource.VINTED: "Vinted (occasion)",
         }[self]
 
 
@@ -99,8 +99,8 @@ PRICE_SOURCES: tuple[SourceInfo, ...] = (
     SourceInfo(PriceSource.KING_JOUET.value, "King Jouet"),
     SourceInfo(PriceSource.LA_GRANDE_RECRE.value, "La Grande Récré"),
     SourceInfo(PriceSource.JOUECLUB.value, "JouéClub"),
-    SourceInfo(PriceSource.LEBONCOIN.value, "Leboncoin (particuliers)"),
-    SourceInfo(PriceSource.VINTED.value, "Vinted (particuliers)"),
+    SourceInfo(PriceSource.LEBONCOIN.value, "Leboncoin (occasion)"),
+    SourceInfo(PriceSource.VINTED.value, "Vinted (occasion)"),
 )
 
 

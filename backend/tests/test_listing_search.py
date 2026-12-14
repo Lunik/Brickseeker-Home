@@ -29,3 +29,15 @@ def test_vinted_accessible_title_is_cut_before_brand_condition_and_prices() -> N
         }
     ]
     assert [item.title for item in listings_from_payload(payload)] == ["Lego 75192 État Neuf"]
+
+
+def test_vinted_condition_is_read_in_both_languages() -> None:
+    payload = [
+        {"title": "Lego 75192 Falcon, brand: LEGO, condition: Very good, size: One size, 600.00 €, 630.70 €",
+         "price": "600,00 €", "url": "https://v/1"},
+        {"title": "Lego 75192 Falcon, marque: LEGO, état: Neuf avec étiquette, taille: M, 800,00 €",
+         "price": "800,00 €", "url": "https://v/2"},
+    ]
+    found = listings_from_payload(payload)
+    assert [item.condition for item in found] == ["Very good", "Neuf avec étiquette"]
+    assert found[0].title == "Lego 75192 Falcon"
