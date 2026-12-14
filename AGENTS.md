@@ -116,11 +116,18 @@ plus basse des deux médianes), la comparaison « prix vu » et la fiche. Elles 
 `_reference` de `quote_assessment`, et un particulier de confiance ne remplace pas un neuf douteux.
 Alertes et passe de fond restent BrickLink seul : aucun Chromium en boucle sur ces deux sites.
 
-**Vinted est vérifié en direct** (déc. 2026) : `--description-title` y est la *marque*, le titre de
-l'annonce est dans l'attribut `title` de l'élément interne du lien de la carte, et `--price-text` est
-le prix du vendeur (le prix « frais inclus » affiché à côté n'est pas lu). **Leboncoin ne l'est pas** :
-DataDome bloque Chromium headless (`ScrapeBlocked`, il suit donc le parcours CAPTCHA) et ses sélecteurs
-restent ceux supposés — à sonder avant de croire un prix.
+**Les deux sont vérifiés en direct** (déc. 2026), et les deux ont contredit le balisage supposé.
+Vinted : `--description-title` est la *marque* ; le titre est dans l'attribut `title` de l'élément
+interne du lien de la carte ; `--price-text` est le prix du vendeur (le « frais inclus » voisin n'est
+pas lu). Leboncoin : la carte est `article[aria-label]` (titre = cet `aria-label`), le
+`div[data-qa-id=aditem_container]` n'est pas un lien ; le prix du vendeur est le `<p>` « Prix: 800 € »
+(le « dès 801,99 € » ajoute les frais acheteur). Un titre qui dit « complet, avec boîte et notice » ou
+« sur-carton » décrit un set complet : `notice`/`carton` ne rejettent que seuls (« notice seule »).
+
+**Leboncoin ne se lit qu'après un CAPTCHA humain.** DataDome sert à Chromium headless une page
+terminale sans slider : l'app l'affiche comme `InteractiveChallengeUnavailable` (« refuse cette session
+interactive ») et le parcours « CAPTCHA en attente » renvoie alors à `returnTo`, donc à l'accueil. C'est
+le comportement voulu, pas un bug ; seul le Browserless headful du conteneur peut le passer.
 
 ## Ce qui est saisi à la main survit aux caches
 

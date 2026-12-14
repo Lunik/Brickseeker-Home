@@ -35,6 +35,7 @@ def _extract_js(
     price_selector: str,
     no_result_pattern: str,
     title_attribute: str | None = None,
+    price_match: str | None = None,
 ) -> str:
     return f"""
 (() => {{
@@ -42,8 +43,15 @@ def _extract_js(
   if (/{no_result_pattern}/i.test(text)) return JSON.stringify([]);
   const cards = Array.from(document.querySelectorAll({json.dumps(card_selector)})).slice(0, {MAX_CARDS});
   const titleAttribute = {json.dumps(title_attribute)};
-  const read = (card, selector, attribute) => {{
-    const element = selector ? card.querySelector(selector) : null;
+  const priceMatch = {json.dumps(price_match)};
+  const read = (card, selector, attribute, match) => {{
+    // No selector but an attribute: the card itself carries it (Leboncoin's `aria-label`).
+    let element = selector ? card.querySelector(selector) : (attribute ? card : null);
+    if (selector && match) {{
+      const pattern = new RegExp(match, 'i');
+      element = Array.from(card.querySelectorAll(selector))
+        .find((candidate) => pattern.test((candidate.textContent || '').trim())) || null;
+    }}
     if (!element) return '';
     const raw = attribute ? (element.getAttribute(attribute) || '') : (element.textContent || '');
     return raw.replace(/\\s+/g, ' ').trim();
@@ -51,8 +59,8 @@ def _extract_js(
   return JSON.stringify(cards.map((card) => {{
     const link = card.matches('a[href]') ? card : card.querySelector('a[href]');
     return {{
-      title: read(card, {json.dumps(title_selector)}, titleAttribute),
-      price: read(card, {json.dumps(price_selector)}, null),
+      title: read(card, {json.dumps(title_selector)}, titleAttribute, null),
+      price: read(card, {json.dumps(price_selector)}, null, priceMatch),
       url: link ? link.href : null,
     }};
   }}));
@@ -101,6 +109,7 @@ async def fetch_listing_quote(
     price_selector: str,
     no_result_pattern: str,
     title_attribute: str | None = None,
+    price_match: str | None = None,
 ) -> PriceQuote | None:
     digits = set_digits(lego_set.set_num)
     try:
@@ -108,7 +117,7 @@ async def fetch_listing_quote(
             search_url,
             readiness_js=_readiness_js(card_selector, no_result_pattern),
             extract_js=_extract_js(
-                card_selector, title_selector, price_selector, no_result_pattern, title_attribute
+                card_selector, title_selector, price_selector, no_result_pattern, title_attribute, price_match
             ),
             retry_empty_extraction=True,
         )

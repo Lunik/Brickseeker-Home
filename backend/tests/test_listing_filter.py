@@ -70,6 +70,9 @@ class TestNotTheSet:
             "LEGO 75192 pièces détachées",
             "Notice LEGO 75192 seule",
             "LEGO 75192 boîte vide",
+            "Boîte vide Lego UCS Faulcon Millenium 75192",
+            "[ÉCHANGE] LEGO Millennium Falcon 75192 + DeAgostini",
+            "Carton seul LEGO 75192",
             "MOC compatible LEGO 75192",
             "Lot de 3 LEGO 75192",
             "Recherche LEGO 75192",
@@ -91,6 +94,19 @@ class TestNotTheSet:
     )
     def test_other_product(self, title: str) -> None:
         assert is_not_the_set(title, NAME)
+
+    @pytest.mark.parametrize(
+        "title",
+        [
+            "LEGO Star Wars 75192 Millennium Falcon UCS – complet, avec boîte et notice",
+            "LEGO Star Wars 75192 Millennium Falcon UCS - Neuf Scellé + Sur-carton",
+            "Lego 75192 complet sans notice",
+            "Lego 75192 neuf avec emballage d'origine",
+        ],
+    )
+    def test_a_complete_set_is_not_its_own_accessory(self, title: str) -> None:
+        # Real Leboncoin titles that an earlier version rejected for "notice" and "carton".
+        assert not is_not_the_set(title, NAME)
 
     def test_genuine_titles_pass(self) -> None:
         for item in GENUINE:

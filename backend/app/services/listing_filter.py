@@ -41,9 +41,10 @@ _NOT_THE_SET = re.compile(
     # spare parts, lots and bundles
     r"pi[eè]ces? d[ée]tach[ée]es?|vrac|en vrac|briques? seules?|lot(?:s)? de|lot|x ?[2-9]|[2-9] ?x"
     r"|[2-9] sets?|plusieurs sets?|bundle|collection compl[èe]te|s[ée]rie compl[èe]te"
-    # paper, packaging, fittings
-    r"|notices?|manuels?|manual|instructions?|mode d'emploi|bo[iî]te vide|carton|emballage|vide"
-    r"|istruzioni|instrucciones|anleitung(?:en)?|bauanleitung|handbuch|bedienungsanleitung"
+    # paper and packaging, *sold alone*: "avec boîte et notice" / "sur-carton" describe a complete set
+    r"|(?<!avec )(?<!et )(?<!sans )(?<!\+ )(?<!\+)(?:notices?|manuels?|manual|instructions?|mode d'emploi"
+    r"|istruzioni|instrucciones|anleitung(?:en)?|bauanleitung|handbuch|bedienungsanleitung)"
+    r"|bo[iî]te vide|bo[iî]te seule|carton (?:vide|seul)|emballage (?:vide|seul)|vide"
     r"|stickers?|autocollants?|planche|locandina|poster|affiche|publicit[ée]|pubblicitaria"
     # a part of it, or something built around it
     r"|minifigs?|minifigures?|figurines?|figures?|mini[- ]?fig|figuren|figuras?|figurine"
