@@ -100,25 +100,23 @@ export default function SetRow({
       <span className="flex shrink-0 items-center gap-3">
         {row.resolvedPrice !== null && (
           <span className="text-right">
-            <span className="flex items-center justify-end gap-1.5">
-              {gain !== null && (
-                // Same tones as `Badge` (the detail page's growth pill), at a size that leaves the
-                // current price the row's figure.
-                <span
-                  className={`rounded-full px-1.5 py-px text-[10px] font-semibold leading-4 tabular-nums ${
-                    gain > 0
-                      ? 'bg-[rgb(var(--positive))]/15 text-[rgb(var(--positive))]'
-                      : gain < 0
-                        ? 'bg-[rgb(var(--negative))]/15 text-[rgb(var(--negative))]'
-                        : 'bg-surface-sunken text-ink-muted'
-                  }`}
-                  aria-label={`${gain >= 0 ? 'Plus-value' : 'Moins-value'} de ${formatEUR(Math.abs(gain))} sur le prix payé`}
-                >
-                  {formatSignedEUR(gain)}
-                </span>
-              )}
-              <span className="text-[17px] font-bold tabular-nums text-ink">{formatEUR(row.resolvedPrice)}</span>
-            </span>
+            <span className="block text-[17px] font-bold tabular-nums text-ink">{formatEUR(row.resolvedPrice)}</span>
+            {gain !== null && (
+              // Same tones as `Badge` (the detail page's growth pill), at a size that leaves the
+              // current price the row's figure.
+              <span
+                className={`my-0.5 inline-block rounded-full px-1.5 py-px text-[10px] font-semibold leading-4 tabular-nums ${
+                  gain > 0
+                    ? 'bg-[rgb(var(--positive))]/15 text-[rgb(var(--positive))]'
+                    : gain < 0
+                      ? 'bg-[rgb(var(--negative))]/15 text-[rgb(var(--negative))]'
+                      : 'bg-surface-sunken text-ink-muted'
+                }`}
+                aria-label={`${gain >= 0 ? 'Plus-value' : 'Moins-value'} de ${formatEUR(Math.abs(gain))} sur le prix payé`}
+              >
+                {formatSignedEUR(gain)}
+              </span>
+            )}
             {row.priceLabel && <span className="block text-[11px] text-ink-faint">{row.priceLabel}</span>}
           </span>
         )}
