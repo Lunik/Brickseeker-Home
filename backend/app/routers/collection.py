@@ -61,6 +61,7 @@ async def _rows(session) -> list[SetRowOut]:
     quotes_by_set = await collection_repo.all_cached_prices(session)
     conditions = await collection_repo.condition_by_list_id(session)
     theme_names = await catalog.theme_names(session)
+    paid_prices = await collection_repo.paid_price_by_set_num(session)
     alerted = {alert.set_num for alert in await collection_repo.price_alerts(session) if alert.is_enabled}
 
     rows: list[SetRowOut] = []
@@ -82,6 +83,7 @@ async def _rows(session) -> list[SetRowOut]:
                 # always the list's nominal one once the cross-fallback kicks in.
                 price_label=resolved[1].display_name if resolved else None,
                 has_price_alert=cached.set_num in alerted,
+                paid_price_eur=paid_prices.get(cached.set_num),
             )
         )
     return rows

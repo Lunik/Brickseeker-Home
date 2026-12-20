@@ -2,7 +2,8 @@ import type { ReactNode } from 'react'
 
 import type { SetRow as SetRowData } from '../api/types'
 import { useLongPress } from '../hooks/useLongPress'
-import { baseSetNum, formatEUR, formatPercent, SOURCE_LABEL } from '../lib/format'
+import { gainOf } from '../hooks/useFilterState'
+import { baseSetNum, formatEUR, formatPercent, formatSignedEUR, SOURCE_LABEL } from '../lib/format'
 import Icon from './Icon'
 import { SetThumbnail } from './ui'
 
@@ -50,6 +51,7 @@ export default function SetRow({
     row.dealPercent !== null && row.dealPercent < 0 && row.dealSource
       ? `${SOURCE_LABEL[row.dealSource]} · ${formatPercent(row.dealPercent)}`
       : null
+  const gain = gainOf(row)
 
   return (
     <button
@@ -98,7 +100,23 @@ export default function SetRow({
       <span className="flex shrink-0 items-center gap-3">
         {row.resolvedPrice !== null && (
           <span className="text-right">
-            <span className="block text-[17px] font-bold tabular-nums text-ink">{formatEUR(row.resolvedPrice)}</span>
+            <span className="flex items-baseline justify-end gap-1.5">
+              {gain !== null && (
+                <span
+                  className={`text-[12px] font-semibold tabular-nums ${
+                    gain > 0
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : gain < 0
+                        ? 'text-red-600 dark:text-red-400'
+                        : 'text-ink-faint'
+                  }`}
+                  aria-label={`${gain >= 0 ? 'Plus-value' : 'Moins-value'} de ${formatEUR(Math.abs(gain))} sur le prix payé`}
+                >
+                  {formatSignedEUR(gain)}
+                </span>
+              )}
+              <span className="text-[17px] font-bold tabular-nums text-ink">{formatEUR(row.resolvedPrice)}</span>
+            </span>
             {row.priceLabel && <span className="block text-[11px] text-ink-faint">{row.priceLabel}</span>}
           </span>
         )}

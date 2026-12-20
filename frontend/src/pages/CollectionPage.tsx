@@ -9,6 +9,7 @@ import PriceBatchBanner from '../components/PriceBatchBanner'
 import SetListScreen, { type BulkAction } from '../components/SetListScreen'
 import Icon from '../components/Icon'
 import { EmptyState, Sheet } from '../components/ui'
+import { COLLECTION_SORT_OPTIONS } from '../hooks/useFilterState'
 import { formatDateTime } from '../lib/format'
 
 export default function CollectionPage() {
@@ -88,6 +89,7 @@ export default function CollectionPage() {
         title="Ma collection"
         screenId="collection"
         defaultSort="dateAdded"
+        sortOptions={COLLECTION_SORT_OPTIONS}
         rows={data?.sets ?? []}
         isLoading={isLoading}
         error={error ? (error as Error).message : null}
