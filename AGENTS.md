@@ -144,7 +144,7 @@ Leboncoin 610 € (4 annonces) ; en dessous de 3 annonces d'occasion, pas de pri
 ## Ce qui est saisi à la main survit aux caches
 
 `clear_cache()` supprime `CachedSet`, `CachedSetList`, `CachedSetPrice`, `SoldListing`,
-`CollectionSyncState`, et efface les positions de scan. Il **conserve** `ScanEvent`,
+`SetRetirement` (date de retrait lego.com, relue chez Brickset), `CollectionSyncState`, et efface les positions de scan. Il **conserve** `ScanEvent`,
 `SetPurchaseRecord`, `PriceAlert`, `PriceHistoryEntry`, `CollectionValueSnapshot`.
 
 La règle : « vider le cache » purge ce qui se re-télécharge, pas ce qui ne se retrouve nulle part.

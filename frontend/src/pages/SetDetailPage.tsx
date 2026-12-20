@@ -614,7 +614,11 @@ export default function SetDetailPage() {
         </section>
       )}
 
-      <PriceHistoryChart history={data.priceHistory} soldListings={data.soldListings} />
+      <PriceHistoryChart
+        history={data.priceHistory}
+        soldListings={data.soldListings}
+        retirement={data.legoRetirement ?? null}
+      />
 
       {data.scanEvents.length > 0 && (
         <section className="card space-y-2">

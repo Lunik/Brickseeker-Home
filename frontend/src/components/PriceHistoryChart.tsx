@@ -3,6 +3,7 @@ import {
   CartesianGrid,
   ComposedChart,
   Line,
+  ReferenceLine,
   ResponsiveContainer,
   Scatter,
   Tooltip,
@@ -10,7 +11,7 @@ import {
   YAxis,
 } from 'recharts'
 
-import type { PriceHistoryPoint, SoldSale } from '../api/types'
+import type { LegoRetirement, PriceHistoryPoint, SoldSale } from '../api/types'
 import { formatDate, formatEUR, SOURCE_LABEL } from '../lib/format'
 
 /** Fixed per source, not by index: a source appearing or disappearing must not recolour the rest. */
@@ -35,6 +36,9 @@ const SALES_KEY = 'sale'
 const SALES_COLOR = '#94a3b8'
 const SALES_LABEL = 'Ventes réalisées (BrickLink)'
 
+/** Neutral on purpose: the retirement is an event on the time axis, not a price series. */
+const RETIREMENT_COLOR = 'rgb(var(--ink-muted))'
+
 /**
  * One chart: our own daily readings as lines, BrickLink's realised sales as dots, sharing a time
  * axis and a euro axis.
@@ -47,9 +51,13 @@ const SALES_LABEL = 'Ventes réalisées (BrickLink)'
 export default function PriceHistoryChart({
   history,
   soldListings,
+  retirement,
 }: {
   history: PriceHistoryPoint[]
   soldListings: SoldSale[]
+  /** Drawn as a dashed vertical line: from that day on, the set only exists on the second-hand
+   *  market, which is when its value usually starts to climb. */
+  retirement: LegoRetirement | null
 }) {
   /**
    * The one series shown alone, or `null` for "show everything".
@@ -111,12 +119,31 @@ export default function PriceHistoryChart({
   // Below two points there is no trend to draw — an axis with a single dot reads as a bug.
   if (rows.length < 2) return null
 
+  // Midday, like the readings, so the line sits inside its day. Drawn only within the time span
+  // on screen: stretching the axis back to a retirement years before the first reading would crush
+  // the whole history into the last few pixels. Outside it, the caption below says where it is.
+  const retirementTime = retirement ? Date.parse(`${retirement.date.slice(0, 10)}T12:00:00Z`) : null
+  const firstTime = visibleRows[0]?.time
+  const lastTime = visibleRows[visibleRows.length - 1]?.time
+  const retirementOnChart =
+    retirementTime !== null &&
+    firstTime !== undefined &&
+    lastTime !== undefined &&
+    retirementTime >= firstTime &&
+    retirementTime <= lastTime
+  // The label goes on whichever side of the line has room for it.
+  const labelOnLeft =
+    retirementOnChart && retirementTime - firstTime > (lastTime - firstTime) / 2
+
   return (
     <section className="card space-y-3">
       <h2 className="section-title">Évolution des prix</h2>
 
       <ResponsiveContainer width="100%" height={230}>
-        <ComposedChart data={visibleRows} margin={{ top: 4, right: 8, bottom: 4, left: -12 }}>
+        <ComposedChart
+          data={visibleRows}
+          margin={{ top: retirementOnChart ? 18 : 4, right: 8, bottom: 4, left: -12 }}
+        >
           <CartesianGrid strokeDasharray="3 3" stroke="rgb(var(--line))" />
           <XAxis
             type="number"
@@ -162,6 +189,21 @@ export default function PriceHistoryChart({
               hide={isHidden(source)}
             />
           ))}
+          {retirementOnChart && (
+            <ReferenceLine
+              x={retirementTime}
+              stroke={RETIREMENT_COLOR}
+              strokeDasharray="5 4"
+              strokeWidth={1.5}
+              label={{
+                value: retirement?.planned ? 'Retrait prévu' : 'Retrait lego.com',
+                position: labelOnLeft ? 'insideTopRight' : 'insideTopLeft',
+                offset: 6,
+                fontSize: 10,
+                fill: RETIREMENT_COLOR,
+              }}
+            />
+          )}
           {saleCount > 0 && (
             <Scatter
               dataKey={SALES_KEY}
@@ -200,6 +242,20 @@ export default function PriceHistoryChart({
           )
         })}
       </ul>
+
+      {retirement && retirementTime !== null && (
+        <p className="text-[11px] text-ink-faint">
+          {retirement.planned
+            ? `Retrait de lego.com prévu le ${formatDate(retirement.date)}`
+            : `Retiré de lego.com le ${formatDate(retirement.date)}`}
+          {retirementOnChart
+            ? ' (ligne en pointillé).'
+            : firstTime !== undefined && retirementTime < firstTime
+              ? ', avant le premier relevé affiché.'
+              : '.'}{' '}
+          Date Brickset.
+        </p>
+      )}
 
       {soloed !== null && (
         <p className="text-[11px] text-ink-faint">

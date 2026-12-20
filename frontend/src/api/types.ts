@@ -173,6 +173,15 @@ export interface SetDetail {
    *  off a background refresh for this item — see `SetDetailPage`'s one-shot delayed refetch. */
   pricesRefreshing: boolean
   captchaRequiredSources: PriceSourceKey[]
+  /** When lego.com stopped selling the set (or will, when `planned`), from Brickset. Null without
+   *  a Brickset key, before the first lookup, or when Brickset has no date. Absent from a response
+   *  persisted before it existed. */
+  legoRetirement?: LegoRetirement | null
+}
+
+export interface LegoRetirement {
+  date: string
+  planned: boolean
 }
 
 export type ResolveStatus = 'found' | 'ambiguous' | 'notFound' | 'offline'
