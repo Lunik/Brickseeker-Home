@@ -12,7 +12,7 @@ manual reload to notice.
 from __future__ import annotations
 
 import logging
-from datetime import datetime
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Query
 
@@ -28,7 +28,7 @@ from ..schemas import (
     ValuationOut,
 )
 from ..security import CredentialKey, has_credential
-from ..services import catalog, collection_repo, prices, rebrickable
+from ..services import brickset, catalog, collection_repo, prices, rebrickable
 from ..services.alerts import effective_threshold
 from ..services.pricing import (
     StoreAvailability,
@@ -65,6 +65,13 @@ class SoldSaleOut(CamelModel):
     ordered_at: datetime
 
 
+class LegoRetirementOut(CamelModel):
+    """When lego.com stopped selling the set — or will, when `planned`. From Brickset."""
+
+    date: datetime
+    planned: bool
+
+
 class SetDetailOut(CamelModel):
     set: LegoSetOut
     theme_name: str
@@ -95,6 +102,7 @@ class SetDetailOut(CamelModel):
     is_offline_result: bool = False
     prices_refreshing: bool = False
     captcha_required_sources: list[str]
+    lego_retirement: LegoRetirementOut | None = None
 
 
 async def _cached_by_number(session, number: str):  # noqa: ANN001, ANN202 - session, ORM row
@@ -188,6 +196,59 @@ async def search_sets(
     return {"results": [LegoSetOut.model_validate(item, from_attributes=True) for item in results]}
 
 
+#: Sets whose Brickset lookup is in flight — one per set, however many times the page polls.
+_retirement_lookups: set[str] = set()
+
+
+async def _lego_retirement(
+    session, background: BackgroundTasks, set_num: str, raw_availability: str | None  # noqa: ANN001
+) -> brickset.LegoRetirement | None:
+    """Answers from the cached Brickset dates and, when they are missing or a month old, schedules
+    a lookup for the next visit — never awaited here, like the price refresh above. Without a
+    Brickset key there is nothing to ask, and no line is drawn."""
+    if is_minifig(set_num):
+        return None
+    row = await collection_repo.set_retirement(session, set_num)
+    if (
+        collection_repo.is_retirement_stale(row)
+        and set_num not in _retirement_lookups
+        and await has_credential(session, CredentialKey.BRICKSET_API_KEY)
+    ):
+        _retirement_lookups.add(set_num)
+
+        async def run() -> None:
+            try:
+                async with session_scope() as bg_session:
+                    client = await brickset.client_for(bg_session)
+                    dates = await client.fetch_retirement(set_num)
+                    await collection_repo.save_retirement(
+                        bg_session,
+                        set_num,
+                        dates.exit_date if dates else None,
+                        dates.last_available_at if dates else None,
+                    )
+            except Exception:  # noqa: BLE001 - a missing line on a chart is not worth an error
+                logger.warning("Date de retrait Brickset introuvable pour %s", set_num, exc_info=True)
+            finally:
+                _retirement_lookups.discard(set_num)
+
+        background.add_task(run)
+
+    if row is None:
+        return None
+    return brickset.lego_retirement(
+        _as_utc(row.exit_date),
+        _as_utc(row.last_available_at),
+        still_on_sale=StoreAvailability.from_raw(raw_availability) is StoreAvailability.AVAILABLE,
+        now=datetime.now(UTC),
+    )
+
+
+def _as_utc(value: datetime | None) -> datetime | None:
+    """SQLite drops the offset; every stored datetime is UTC."""
+    return value if value is None or value.tzinfo else value.replace(tzinfo=UTC)
+
+
 @router.get("/sets/{set_num}", response_model=SetDetailOut)
 async def set_detail(set_num: str, session: SessionDep, background: BackgroundTasks) -> SetDetailOut:
     cached = await _cached_by_number(session, set_num)
@@ -267,6 +328,8 @@ async def set_detail(set_num: str, session: SessionDep, background: BackgroundTa
         availability=StoreAvailability.from_raw(cached.store_availability),
     )
 
+    retirement = await _lego_retirement(session, background, set_num, cached.store_availability)
+
     events = await collection_repo.scan_events(session, set_num)
     priced = [event for event in events if event.price_seen_eur]
     best_scan = min(priced, key=lambda event: event.price_seen_eur or 0) if priced else None
@@ -325,6 +388,9 @@ async def set_detail(set_num: str, session: SessionDep, background: BackgroundTa
         is_offline_result=is_offline,
         prices_refreshing=refreshing,
         captcha_required_sources=prices.captcha_required_sources(),
+        lego_retirement=(
+            LegoRetirementOut(date=retirement.date, planned=retirement.planned) if retirement else None
+        ),
     )
 
 

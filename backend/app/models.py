@@ -206,6 +206,22 @@ class CachedQuoteTitle(Base):
     title: Mapped[str] = mapped_column(String(255))
 
 
+class SetRetirement(Base):
+    """When lego.com stopped (or will stop) selling a set, as Brickset records it. Its own table for
+    the same reason as `CachedQuoteTitle`. A row is written even when Brickset knows no date, so
+    `checked_at` stops a set from being looked up again on every visit. Pure cache: cleared by
+    `clear_cache()`, Brickset re-sends it."""
+
+    __tablename__ = "set_retirements"
+
+    set_num: Mapped[str] = mapped_column(String(64), primary_key=True)
+    #: Brickset's curated retirement date — may lie in the future for an announced retirement.
+    exit_date: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    #: The last day Brickset saw the set on lego.com (DE store, the closest to lego.com/fr).
+    last_available_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    checked_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
 class QuoteDecision(Base):
     """The user's own verdict on one source's offer for a set. Hand-entered, so it survives
     `clear_cache()`. `amount` is the price judged: the decision lapses once the offer moves far from

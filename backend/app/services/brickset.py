@@ -18,6 +18,9 @@ from __future__ import annotations
 import asyncio
 import json
 import random
+import re
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from typing import Any
 
@@ -186,6 +189,29 @@ class BricksetClient:
             page += 1
         return set_nums
 
+    # --- Retirement -------------------------------------------------------------------
+
+    async def fetch_retirement(self, set_num: str) -> RetirementDates | None:
+        """Brickset's lego.com dates for a set, or None when Brickset doesn't catalogue it. A plain
+        catalogue lookup: needs the API key only, never the linked account."""
+        envelope = await self._call(
+            GET_SETS_PATH,
+            {"params": json.dumps({"setNumber": set_num})},
+            user_hash="",
+        )
+        sets = envelope.get("sets") or []
+        if not sets:
+            return None
+        entry = sets[0]
+        lego_com = entry.get("LEGOCom")
+        de = lego_com.get("DE") if isinstance(lego_com, dict) else None
+        return RetirementDates(
+            exit_date=parse_brickset_date(entry.get("exitDate")),
+            last_available_at=parse_brickset_date(
+                de.get("dateLastAvailable") if isinstance(de, dict) else None
+            ),
+        )
+
     async def add_to_wishlist_if_needed(self, set_num: str) -> WishlistImportOutcome:
         """Resolve-and-add in a single lookup, so an N-set import costs N calls rather than 2N."""
         entry = await self._fetch_set(set_num)
@@ -195,6 +221,69 @@ class BricksetClient:
             return WishlistImportOutcome.ALREADY_WANTED
         await self._set_collection_want(int(entry["setID"]), True)
         return WishlistImportOutcome.ADDED
+
+
+@dataclass(frozen=True)
+class RetirementDates:
+    exit_date: datetime | None
+    last_available_at: datetime | None
+
+
+_ISO_DAY = re.compile(r"^(\d{4})-(\d{2})-(\d{2})")
+_DOTNET_DATE = re.compile(r"^/Date\((-?\d+)")
+
+
+def parse_brickset_date(raw: object) -> datetime | None:
+    """Brickset documents these fields as .NET `DateTime?` without saying how they serialise, so
+    both an ISO string (with or without time/zone) and the legacy `/Date(ms)/` form are read. Only
+    the day is kept: the chart draws a day, and a midnight in some server's zone is not a moment."""
+    if not isinstance(raw, str) or not raw:
+        return None
+    if match := _ISO_DAY.match(raw):
+        try:
+            return datetime(int(match[1]), int(match[2]), int(match[3]), tzinfo=UTC)
+        except ValueError:
+            return None
+    if match := _DOTNET_DATE.match(raw):
+        moment = datetime.fromtimestamp(int(match[1]) / 1000, UTC)
+        return datetime(moment.year, moment.month, moment.day, tzinfo=UTC)
+    return None
+
+
+#: `dateLastAvailable` is "last seen on lego.com", which for a set still on sale is a few days ago.
+#: Only a date this old says the set has actually gone.
+LAST_SEEN_GRACE = timedelta(days=30)
+
+
+@dataclass(frozen=True)
+class LegoRetirement:
+    date: datetime
+    #: The date lies ahead: a retirement announced, not yet happened.
+    planned: bool
+
+
+def lego_retirement(
+    exit_date: datetime | None,
+    last_available_at: datetime | None,
+    *,
+    still_on_sale: bool,
+    now: datetime,
+) -> LegoRetirement | None:
+    """The one date the chart draws. Pure.
+
+    Brickset's curated `exitDate` first: it is the retirement date proper, and can announce one.
+    Failing that, the last day the set was seen on lego.com, once that is old enough to mean it.
+    A past date is dropped when lego.com is selling the set today, as the app saw it: Brickset's
+    date is then wrong (retirements get pushed back), and a line saying "retired here" over a
+    live lego.com price would be a lie.
+    """
+    if exit_date is not None:
+        if exit_date > now:
+            return LegoRetirement(exit_date, planned=True)
+        return None if still_on_sale else LegoRetirement(exit_date, planned=False)
+    if last_available_at is not None and now - last_available_at > LAST_SEEN_GRACE and not still_on_sale:
+        return LegoRetirement(last_available_at, planned=False)
+    return None
 
 
 def _retry_after(response: httpx.Response) -> float | None:

@@ -38,6 +38,7 @@ from ..models import (
     QuoteDecision,
     ScanEvent,
     SetPurchaseRecord,
+    SetRetirement,
     SoldListing,
 )
 from .pricing import (
@@ -946,6 +947,37 @@ async def sold_listings(session: AsyncSession, set_num: str) -> list[SoldListing
 
 
 # --------------------------------------------------------------------------------------
+# lego.com retirement (Brickset)
+# --------------------------------------------------------------------------------------
+
+#: Brickset curates these dates by hand and fixes them after the fact; once a month is plenty.
+RETIREMENT_RECHECK = timedelta(days=30)
+
+
+async def set_retirement(session: AsyncSession, set_num: str) -> SetRetirement | None:
+    return await session.get(SetRetirement, set_num)
+
+
+def is_retirement_stale(row: SetRetirement | None) -> bool:
+    return row is None or _now() - _aware(row.checked_at) > RETIREMENT_RECHECK
+
+
+async def save_retirement(
+    session: AsyncSession,
+    set_num: str,
+    exit_date: datetime | None,
+    last_available_at: datetime | None,
+) -> None:
+    """Written even with no date at all: that is what stops the lookup on the next visit."""
+    row = await session.get(SetRetirement, set_num) or SetRetirement(set_num=set_num)
+    row.exit_date = exit_date
+    row.last_available_at = last_available_at
+    row.checked_at = _now()
+    session.add(row)
+    await session.commit()
+
+
+# --------------------------------------------------------------------------------------
 # Purchase records
 # --------------------------------------------------------------------------------------
 
@@ -1386,7 +1418,7 @@ async def clear_cache(session: AsyncSession) -> None:
     (hand-typed, unrecoverable), `PriceHistoryEntry` and `CollectionValueSnapshot` (a past
     reading isn't merely expensive to re-fetch, it is unobtainable — no source can say today what
     the collection was worth last March). `SoldListing` *is* purged: BrickLink re-sends its whole
-    6-month window on the next refresh.
+    6-month window on the next refresh. `SetRetirement` too: Brickset re-sends it.
     """
     await _strip_scan_locations(session, None)
     for model in (
@@ -1395,6 +1427,7 @@ async def clear_cache(session: AsyncSession) -> None:
         CachedSetPrice,
         CachedQuoteTitle,
         SoldListing,
+        SetRetirement,
         CollectionSyncState,
     ):
         await session.execute(delete(model))
