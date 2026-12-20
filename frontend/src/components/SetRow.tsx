@@ -100,15 +100,17 @@ export default function SetRow({
       <span className="flex shrink-0 items-center gap-3">
         {row.resolvedPrice !== null && (
           <span className="text-right">
-            <span className="flex items-baseline justify-end gap-1.5">
+            <span className="flex items-center justify-end gap-1.5">
               {gain !== null && (
+                // Same tones as `Badge` (the detail page's growth pill), at a size that leaves the
+                // current price the row's figure.
                 <span
-                  className={`text-[12px] font-semibold tabular-nums ${
+                  className={`rounded-full px-1.5 py-px text-[10px] font-semibold leading-4 tabular-nums ${
                     gain > 0
-                      ? 'text-emerald-600 dark:text-emerald-400'
+                      ? 'bg-[rgb(var(--positive))]/15 text-[rgb(var(--positive))]'
                       : gain < 0
-                        ? 'text-red-600 dark:text-red-400'
-                        : 'text-ink-faint'
+                        ? 'bg-[rgb(var(--negative))]/15 text-[rgb(var(--negative))]'
+                        : 'bg-surface-sunken text-ink-muted'
                   }`}
                   aria-label={`${gain >= 0 ? 'Plus-value' : 'Moins-value'} de ${formatEUR(Math.abs(gain))} sur le prix payé`}
                 >
