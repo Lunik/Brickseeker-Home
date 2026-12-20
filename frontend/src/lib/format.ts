@@ -25,6 +25,10 @@ export const formatEUR = (value: number | null | undefined): string =>
 export const formatEURCompact = (value: number | null | undefined): string =>
   value === null || value === undefined ? '—' : eurCompact.format(value)
 
+/** A gain or loss: always signed, so "+12,00 €" and "−3,50 €" read as a difference, not a price. */
+export const formatSignedEUR = (value: number): string =>
+  `${value > 0 ? '+' : value < 0 ? '−' : ''}${eur.format(Math.abs(value))}`
+
 export const formatNumber = (value: number | null | undefined): string =>
   value === null || value === undefined ? '—' : integer.format(value)
 
@@ -106,5 +110,6 @@ export const SORT_LABEL: Record<string, string> = {
   name: 'Nom',
   partCount: 'Nombre de pièces',
   price: 'Prix',
+  gain: 'Plus-value',
   dateAdded: "Date d'ajout",
 }

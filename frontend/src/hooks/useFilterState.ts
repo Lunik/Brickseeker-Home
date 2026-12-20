@@ -26,6 +26,7 @@ export const SORT_DEFAULT_ASCENDING: Record<SortOption, boolean> = {
   name: true,
   partCount: false,
   price: false,
+  gain: false,
 }
 
 /** Menu order, not declaration order — the two date options belong next to each other. */
@@ -38,6 +39,21 @@ export const ALL_SORT_OPTIONS: SortOption[] = [
   'partCount',
   'price',
 ]
+
+/** The Collection's options: `gain` needs a paid price, which only that screen's rows carry. */
+export const COLLECTION_SORT_OPTIONS: SortOption[] = [...ALL_SORT_OPTIONS, 'gain']
+
+/**
+ * Current value minus what one copy cost — the difference against the **paid** price only. The
+ * lego.com retail price `make_valuation` falls back to would turn "what I gained" into "how far the
+ * market drifted from the catalogue", a different question.
+ */
+export function gainOf(row: { resolvedPrice?: number | null; paidPriceEur?: number | null }): number | null {
+  const paid = row.paidPriceEur ?? null
+  const current = row.resolvedPrice ?? null
+  if (paid === null || paid <= 0 || current === null) return null
+  return current - paid
+}
 
 export const ALL_AVAILABILITIES: StoreAvailability[] = [
   'available',
@@ -177,6 +193,7 @@ export interface BrowsableRow {
   hasPriceAlert?: boolean
   priceLabel?: string | null
   priceCondition?: string | null
+  paidPriceEur?: number | null
 }
 
 export interface FilterAndSortOptions<T> {
@@ -275,6 +292,12 @@ export function filterAndSort<T extends BrowsableRow>(
       const priced = result.map((row) => ({ row, value: priceOf(row) }))
       priced.sort((a, b) => compareNullable(a.value, b.value, ascending))
       result = priced.map((entry) => entry.row)
+      break
+    }
+    case 'gain': {
+      const gains = result.map((row) => ({ row, value: gainOf(row) }))
+      gains.sort((a, b) => compareNullable(a.value, b.value, ascending))
+      result = gains.map((entry) => entry.row)
       break
     }
     case 'deal': {

@@ -87,6 +87,9 @@ export interface SetRow {
   priceLabel: string | null
   dealPercent: number | null
   dealSource: PriceSourceKey | null
+  /** What was paid for one copy. Sent by the Collection only, and absent from a response persisted
+   *  before it existed. */
+  paidPriceEur?: number | null
 }
 
 export interface ScanEvent {
@@ -433,7 +436,7 @@ export interface DealVerdictResult {
   comparisons: DealComparison[]
 }
 
-export type SortOption = 'dateScanned' | 'year' | 'name' | 'partCount' | 'price' | 'dateAdded' | 'deal'
+export type SortOption = 'dateScanned' | 'year' | 'name' | 'partCount' | 'price' | 'dateAdded' | 'deal' | 'gain'
 
 export interface FilterState {
   search: string

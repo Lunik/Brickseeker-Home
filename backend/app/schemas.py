@@ -143,6 +143,9 @@ class SetRowOut(CamelModel):
     deal_percent: int | None = None
     deal_source: str | None = None
     is_minifig: bool = False
+    # Only the Collection fills it in: the gain shown on a row and its sort measure what the set
+    # cost, never the lego.com retail price `make_valuation` falls back to.
+    paid_price_eur: float | None = None
 
     @classmethod
     def of(
@@ -155,6 +158,7 @@ class SetRowOut(CamelModel):
         price_label: str | None = None,
         has_price_alert: bool = False,
         deal: BestDeal | None = None,
+        paid_price_eur: float | None = None,
     ) -> SetRowOut:
         return cls(
             set_num=cached.set_num,
@@ -180,6 +184,7 @@ class SetRowOut(CamelModel):
             deal_percent=deal.percent if deal else None,
             deal_source=deal.source.value if deal else None,
             is_minifig=is_minifig(cached.set_num),
+            paid_price_eur=paid_price_eur,
         )
 
 
