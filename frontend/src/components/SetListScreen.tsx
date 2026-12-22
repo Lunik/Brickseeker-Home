@@ -198,7 +198,9 @@ export default function SetListScreen({
         }
       },
       // Start the next page before the sentinel is actually on screen, so scrolling stays smooth.
-      { rootMargin: '600px' },
+      // `rootMargin` covers a scrolling document, `scrollMargin` the phone's `#root` scroller; an
+      // engine without the latter just loads the page on arrival.
+      { rootMargin: '600px', scrollMargin: '600px' } as IntersectionObserverInit,
     )
     observer.observe(sentinel)
     return () => observer.disconnect()

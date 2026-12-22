@@ -287,6 +287,10 @@ faire pareil plutôt que redécouvrir la règle au cas par cas :
 - Sur le scanner, « Fermer le scanner » est en `absolute inset-x-0 top-0` — correct seulement parce
   que cet écran plein cadre n'a aucune zone qui défile sous ce bandeau.
 
+Sous `lg`, **le document ne défile pas, c'est `#root` qui défile** (`index.css`). Sur un vrai iPhone,
+WebKit emportait les éléments `fixed` et `sticky` avec le document : la barre d'onglets finissait au
+milieu de l'écran. Donc pas de `window.scrollY`/`scrollTo` : voir `lib/scroll-restoration.ts`.
+
 `sticky` combiné à un fond flouté (`backdrop-blur`) et une marge négative (`-mx-4`, pour que la
 barre morde jusqu'au bord de l'écran) est un déclencheur connu de bug moteur sur WebKit — l'élément
 peut se dé-« sticky » ou clignoter pendant l'inertie du scroll, un comportement qui ne se reproduit
