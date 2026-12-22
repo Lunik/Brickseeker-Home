@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
@@ -31,6 +31,7 @@ export default function HomePage() {
   const queryClient = useQueryClient()
   const { settings } = useSettings()
   const [manualValue, setManualValue] = useState('')
+  const manualInput = useRef<HTMLInputElement>(null)
   const [lookupError, setLookupError] = useState<string | null>(null)
 
   const isLinkedEarly = settings?.credentials?.rebrickableLinked ?? false
@@ -147,13 +148,30 @@ export default function HomePage() {
       >
         <Icon name="search" className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-ink-faint" />
         <input
-          className="search-field pr-24"
+          ref={manualInput}
+          className="search-field pr-36"
           inputMode="numeric"
           placeholder="Numéro de set, ex. 10307"
           aria-label="Numéro du set"
           value={manualValue}
           onChange={(event) => setManualValue(event.target.value)}
         />
+        {/* The iOS numeric keypad has no hyphen, so a variant (71027-11) could not be typed. */}
+        {/^\d+$/.test(manualValue.trim()) && (
+          <button
+            type="button"
+            className="absolute right-24 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-ink/10 text-[20px] font-semibold text-ink lg:hidden"
+            aria-label="Ajouter un tiret pour saisir une variante"
+            // Keeps the focus in the field, so the keypad stays open for the variant's digits.
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => {
+              setManualValue(`${manualValue.trim()}-`)
+              manualInput.current?.focus()
+            }}
+          >
+            -
+          </button>
+        )}
         <button
           type="submit"
           className="absolute right-1 top-1/2 flex h-10 -translate-y-1/2 items-center rounded-full bg-brand px-4 text-[15px] font-semibold text-white"
