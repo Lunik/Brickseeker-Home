@@ -69,9 +69,31 @@ body,
   height: 100%;
 }
 
+#root {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+/*
+ * Below `lg` (where the bottom tab bar exists) the document never scrolls: `#root` does. iOS
+ * WebKit can carry `fixed` and `sticky` elements along with a scrolling document — the tab bar
+ * ended up mid-screen with rows showing under it. With nothing to scroll, it has nowhere to go.
+ * Desktop keeps document scrolling, which is what makes Space/PageDown work without a focus.
+ */
+@media (max-width: 1023.98px) {
+  html,
+  body {
+    overflow: hidden;
+  }
+
+  #root {
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+  }
+}
+
 body {
   @apply bg-surface text-ink antialiased;
-  padding-bottom: env(safe-area-inset-bottom);
   font-feature-settings: 'cv11', 'ss01', 'tnum' 0;
   letter-spacing: -0.011em;
 }
