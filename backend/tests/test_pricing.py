@@ -398,3 +398,12 @@ class TestPeerSources:
             resolve_collection_price(None, ListCondition.USED, StoreAvailability.UNKNOWN, self._quotes())
             == 250.0
         )
+
+
+def test_growth_basis_prefers_paid_then_lego_com() -> None:
+    from app.services.pricing import ValuationBasis, growth_basis
+
+    assert growth_basis(150.0, 119.99) == (150.0, ValuationBasis.PAID)
+    assert growth_basis(None, 119.99) == (119.99, ValuationBasis.RETAIL)
+    assert growth_basis(0.0, 119.99) == (119.99, ValuationBasis.RETAIL)
+    assert growth_basis(None, None) == (None, ValuationBasis.UNKNOWN)

@@ -40,19 +40,19 @@ export const ALL_SORT_OPTIONS: SortOption[] = [
   'price',
 ]
 
-/** The Collection's options: `gain` needs a paid price, which only that screen's rows carry. */
+/** The Collection's options: `gain` needs a reference price, which only that screen's rows carry. */
 export const COLLECTION_SORT_OPTIONS: SortOption[] = [...ALL_SORT_OPTIONS, 'gain']
 
 /**
- * Current value minus what one copy cost — the difference against the **paid** price only. The
- * lego.com retail price `make_valuation` falls back to would turn "what I gained" into "how far the
- * market drifted from the catalogue", a different question.
+ * Current value minus the reference the backend picked (`pricing.growth_basis`): the paid price,
+ * else the lego.com price. Not re-derived here from `storePriceEur`, which every screen carries:
+ * History and Wishlist rows would grow a pill they were never meant to show.
  */
-export function gainOf(row: { resolvedPrice?: number | null; paidPriceEur?: number | null }): number | null {
-  const paid = row.paidPriceEur ?? null
+export function gainOf(row: { resolvedPrice?: number | null; gainBasisEur?: number | null }): number | null {
+  const basis = row.gainBasisEur ?? null
   const current = row.resolvedPrice ?? null
-  if (paid === null || paid <= 0 || current === null) return null
-  return current - paid
+  if (basis === null || basis <= 0 || current === null) return null
+  return current - basis
 }
 
 export const ALL_AVAILABILITIES: StoreAvailability[] = [
@@ -193,7 +193,7 @@ export interface BrowsableRow {
   hasPriceAlert?: boolean
   priceLabel?: string | null
   priceCondition?: string | null
-  paidPriceEur?: number | null
+  gainBasisEur?: number | null
 }
 
 export interface FilterAndSortOptions<T> {

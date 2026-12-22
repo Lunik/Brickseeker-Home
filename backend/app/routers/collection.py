@@ -19,6 +19,8 @@ from ..services.brickset import is_linked as brickset_is_linked
 from ..services.pricing import (
     ListCondition,
     StoreAvailability,
+    ValuationBasis,
+    growth_basis,
     resolve_collection_price_detailed,
 )
 
@@ -73,6 +75,7 @@ async def _rows(session) -> list[SetRowOut]:
             StoreAvailability.from_raw(cached.store_availability),
             quotes_by_set.get(cached.set_num, []),
         )
+        basis_eur, basis = growth_basis(paid_prices.get(cached.set_num), cached.store_price_eur)
         rows.append(
             SetRowOut.of(
                 cached,
@@ -83,7 +86,8 @@ async def _rows(session) -> list[SetRowOut]:
                 # always the list's nominal one once the cross-fallback kicks in.
                 price_label=resolved[1].display_name if resolved else None,
                 has_price_alert=cached.set_num in alerted,
-                paid_price_eur=paid_prices.get(cached.set_num),
+                gain_basis_eur=basis_eur,
+                gain_basis=None if basis is ValuationBasis.UNKNOWN else basis.value,
             )
         )
     return rows

@@ -112,7 +112,10 @@ export default function SetRow({
                       ? 'bg-[rgb(var(--negative))]/15 text-[rgb(var(--negative))]'
                       : 'bg-surface-sunken text-ink-muted'
                 }`}
-                aria-label={`${gain >= 0 ? 'Plus-value' : 'Moins-value'} de ${formatEUR(Math.abs(gain))} sur le prix payé`}
+                aria-label={`${gain >= 0 ? 'Plus-value' : 'Moins-value'} de ${formatEUR(Math.abs(gain))} ${
+                  row.gainBasis === 'retail' ? 'par rapport au prix lego.com' : 'sur le prix payé'
+                }`}
+                title={row.gainBasis === 'retail' ? 'Par rapport au prix lego.com' : 'Par rapport au prix payé'}
               >
                 {formatSignedEUR(gain)}
               </span>
