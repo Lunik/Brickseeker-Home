@@ -87,9 +87,10 @@ export interface SetRow {
   priceLabel: string | null
   dealPercent: number | null
   dealSource: PriceSourceKey | null
-  /** What was paid for one copy. Sent by the Collection only, and absent from a response persisted
-   *  before it existed. */
-  paidPriceEur?: number | null
+  /** What one copy's gain is measured against: the paid price, else the lego.com price. Sent by the
+   *  Collection only, and absent from a response persisted before it existed. */
+  gainBasisEur?: number | null
+  gainBasis?: 'paid' | 'retail' | null
 }
 
 export interface ScanEvent {

@@ -461,6 +461,23 @@ class SetValuation:
 EMPTY_VALUATION = SetValuation(None, None, ValuationBasis.UNKNOWN, None, None, None)
 
 
+def growth_basis(
+    paid_price_eur: float | None, store_price_eur: float | None
+) -> tuple[float | None, ValuationBasis]:
+    """What a gain is measured against: the paid price, else the lego.com retail price, else
+    nothing (#227). Shared by the detail page's percentage and the Collection row's pill so the two
+    never pick a different reference for the same set.
+
+    A `retired` availability does not discard the retail price here, unlike in the value chains:
+    measuring how far the market moved from the catalogue price is the point.
+    """
+    if paid_price_eur is not None and paid_price_eur > 0:
+        return paid_price_eur, ValuationBasis.PAID
+    if store_price_eur is not None and store_price_eur > 0:
+        return store_price_eur, ValuationBasis.RETAIL
+    return None, ValuationBasis.UNKNOWN
+
+
 def make_valuation(
     set_num: str,
     store_price_eur: float | None,
@@ -490,12 +507,7 @@ def make_valuation(
         current_value = detailed[0] if detailed else None
         valued_condition = detailed[1] if detailed else None
 
-    if paid_price_eur is not None and paid_price_eur > 0:
-        basis_eur, basis = paid_price_eur, ValuationBasis.PAID
-    elif store_price_eur is not None and store_price_eur > 0:
-        basis_eur, basis = store_price_eur, ValuationBasis.RETAIL
-    else:
-        basis_eur, basis = None, ValuationBasis.UNKNOWN
+    basis_eur, basis = growth_basis(paid_price_eur, store_price_eur)
 
     growth_percent = None
     if current_value is not None and basis_eur:
